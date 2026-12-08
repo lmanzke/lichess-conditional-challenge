@@ -32,6 +32,10 @@ _Avoid_: Unestablished rating
 A named, independent set of rules. Exactly one Profile is active at a time and is the one used on lichess.
 _Avoid_: Preset, config
 
+**Profile collection**:
+All Profiles of the player, which one is active, and which one is being edited on the options page. It always holds at least one Profile, and the active Profile always exists.
+_Avoid_: Profile list, profile state
+
 **Rule tree**:
 The whole nested AND/OR structure of rules that a Profile holds.
 _Avoid_: Criteria, conditions, ruleset
@@ -86,6 +90,7 @@ The reason lichess is given when a Challenge is declined.
 
 ## Relationships
 
+- The **Profile collection** holds one or more **Profiles**, exactly one of them active.
 - A **Profile** holds exactly one **Rule tree**.
 - A **Rule tree** is made of **Rule groups** and **Rules**; a **Rule group** has a **Combinator** and child nodes.
 - A **Rule** is about one **Field** and uses one **Relation**.

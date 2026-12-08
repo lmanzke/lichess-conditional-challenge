@@ -5,32 +5,34 @@
       <p class="intro">{{ t('page.intro') }}</p>
     </header>
 
-    <section v-if="state && current" class="card profile-card" aria-labelledby="profile-heading">
+    <section v-if="collection && current" class="card profile-card" aria-labelledby="profile-heading">
       <h2 id="profile-heading" class="sr-only">{{ t('profile.label') }}</h2>
       <div class="profile-main">
         <label class="field">
           <span class="label">{{ t('profile.label') }}</span>
           <select v-model="currentId">
-            <option v-for="profile in state.profiles" :key="profile.id" :value="profile.id">
-              {{ profile.name }}{{ profile.id === state.activeId ? ` (${t('profile.active')})` : '' }}
+            <option v-for="profile in collection.state.profiles" :key="profile.id" :value="profile.id">
+              {{ profile.name }}{{ profile.id === collection.state.activeId ? ` (${t('profile.active')})` : '' }}
             </option>
           </select>
         </label>
         <label class="field grow">
           <span class="label">{{ t('profile.name') }}</span>
-          <input type="text" :value="current.name" @input="updateCurrent(p => ({ ...p, name: ($event.target as HTMLInputElement).value }))" />
+          <input type="text" :value="current.name" @input="edit({ type: 'rename', name: ($event.target as HTMLInputElement).value })" />
         </label>
-        <span v-if="current.id === state.activeId" class="badge"><AppIcon name="check" />{{ t('profile.active') }}</span>
-        <button v-else type="button" class="primary" @click="state = { ...state, activeId: current.id }">{{ t('profile.use') }}</button>
+        <span v-if="current.id === collection.state.activeId" class="badge"><AppIcon name="check" />{{ t('profile.active') }}</span>
+        <button v-else type="button" class="primary" @click="edit({ type: 'activate' })">{{ t('profile.use') }}</button>
       </div>
       <div class="toolbar">
-        <button type="button" class="ghost" @click="add"><AppIcon name="plus" />{{ t('profile.new') }}</button>
-        <button type="button" class="ghost" @click="duplicate"><AppIcon name="copy" />{{ t('profile.duplicate') }}</button>
+        <button type="button" class="ghost" @click="edit({ type: 'add', name: t('profile.defaultName') })"><AppIcon name="plus" />{{ t('profile.new') }}</button>
+        <button type="button" class="ghost" @click="edit({ type: 'duplicate', name: t('profile.copyOf', { name: current.name }) })">
+          <AppIcon name="copy" />{{ t('profile.duplicate') }}
+        </button>
         <button type="button" class="ghost" @click="exportAll"><AppIcon name="download" />{{ t('profile.export') }}</button>
         <button type="button" class="ghost" @click="fileInput?.click()"><AppIcon name="upload" />{{ t('profile.import') }}</button>
         <input ref="fileInput" type="file" accept="application/json,.json" hidden @change="importFile" />
         <span class="spacer"></span>
-        <button type="button" class="icon danger" :disabled="state.profiles.length < 2" :aria-label="t('profile.delete')" :title="t('profile.delete')" @click="remove">
+        <button type="button" class="icon danger" :disabled="collection.state.profiles.length < 2" :aria-label="t('profile.delete')" :title="t('profile.delete')" @click="remove">
           <AppIcon name="trash" />
         </button>
       </div>
@@ -39,7 +41,7 @@
 
     <section v-if="current" class="card" aria-labelledby="rules-heading">
       <h2 id="rules-heading">{{ t('rules.title', { name: current.name }) }}</h2>
-      <RuleNode :key="current.id" :node="current.ruleTree" root @change="setRules" />
+      <RuleNode :key="current.id" :node="current.ruleTree" root @change="ruleTree => edit({ type: 'setRules', ruleTree })" />
     </section>
 
     <section v-if="current" class="card preview" aria-labelledby="preview-heading">
@@ -63,82 +65,57 @@
 </template>
 
 <script setup lang="ts">
-import { Effect, Optic, Option } from 'effect';
+import { Effect, Option } from 'effect';
 import { useI18n } from 'vue-i18n';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { chromeProfileStore } from '@/challenge/profile-store';
-import { defaultRules, exportProfiles, newProfile, parseImport, type Profile, type ProfileState } from '@/challenge/profiles';
-import type { RuleNode as RuleNodeData } from '@/challenge/types';
+import { currentProfile, editProfiles, isDirty, openProfiles, saveCollection, type ProfileCollection, type ProfileEdit } from '@/challenge/profile-collection';
+import { exportProfiles, parseImport } from '@/challenge/profiles';
 import { countIssues, describeRule } from '@/challenge/rule-tree';
 import AppIcon from './AppIcon.vue';
 import RuleNode from './RuleNode.vue';
 
 const { t } = useI18n();
 
-// The state is immutable, so every edit replaces it; a shallow ref is enough to notice that.
-const state = shallowRef<ProfileState>();
-const currentId = ref('');
+// The collection is immutable, so every edit replaces it; a shallow ref is enough to notice that.
+const collection = shallowRef<ProfileCollection>();
 const saved = ref(false);
 const fileInput = ref<HTMLInputElement>();
 const importMessage = ref('');
 const importFailed = ref(false);
 const store = chromeProfileStore();
-// What is in storage, to tell if there is anything to save.
-const savedSnapshot = ref('');
-const dirty = computed(() => state.value !== undefined && JSON.stringify(state.value) !== savedSnapshot.value);
+const dirty = computed(() => collection.value !== undefined && isDirty(collection.value));
 const warnOnLeave = (event: BeforeUnloadEvent) => {
   if (dirty.value) event.preventDefault();
 };
 
-const ruleTreeLens = Optic.id<Profile>().key('ruleTree');
-
-const issueCount = computed(() => (state.value ? state.value.profiles.reduce((sum, profile) => sum + countIssues(profile.ruleTree), 0) : 0));
-const current = computed(() => state.value?.profiles.find(profile => profile.id === currentId.value));
+const issueCount = computed(() => (collection.value ? collection.value.state.profiles.reduce((sum, profile) => sum + countIssues(profile.ruleTree), 0) : 0));
+const current = computed(() => (collection.value ? currentProfile(collection.value) : undefined));
+const currentId = computed({
+  get: () => collection.value?.currentId ?? '',
+  set: id => edit({ type: 'select', id }),
+});
 
 onMounted(async () => {
-  state.value = await Effect.runPromise(store.load);
-  currentId.value = state.value.activeId;
-  savedSnapshot.value = JSON.stringify(state.value);
+  collection.value = openProfiles(await Effect.runPromise(store.load));
   window.addEventListener('beforeunload', warnOnLeave);
 });
 
 onBeforeUnmount(() => window.removeEventListener('beforeunload', warnOnLeave));
 
-function updateCurrent(f: (profile: Profile) => Profile) {
-  if (!state.value) return;
-  state.value = { ...state.value, profiles: state.value.profiles.map(profile => (profile.id === currentId.value ? f(profile) : profile)) };
-}
-
-const setRules = (ruleTree: RuleNodeData) => updateCurrent(Optic.replace(ruleTreeLens, ruleTree));
-
-function add() {
-  if (!state.value) return;
-  const profile = newProfile(t('profile.defaultName'));
-  state.value = { ...state.value, profiles: [...state.value.profiles, profile] };
-  currentId.value = profile.id;
-}
-
-function duplicate() {
-  if (!state.value || !current.value) return;
-  const profile = newProfile(t('profile.copyOf', { name: current.value.name }), current.value.ruleTree);
-  state.value = { ...state.value, profiles: [...state.value.profiles, profile] };
-  currentId.value = profile.id;
+function edit(change: ProfileEdit) {
+  if (collection.value) collection.value = editProfiles(collection.value, change);
 }
 
 function remove() {
-  if (!state.value || !current.value || state.value.profiles.length < 2) return;
-  if (!confirm(t('profile.deleteConfirm', { name: current.value.name }))) return;
-
-  const profiles = state.value.profiles.filter(profile => profile.id !== currentId.value);
-  const activeId = state.value.activeId === currentId.value ? profiles[0].id : state.value.activeId;
-  state.value = { activeId, profiles };
-  currentId.value = activeId;
+  if (!current.value || !confirm(t('profile.deleteConfirm', { name: current.value.name }))) return;
+  edit({ type: 'remove' });
 }
 
 function exportAll() {
-  if (!state.value) return;
+  if (!collection.value) return;
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([exportProfiles(state.value.profiles)], { type: 'application/json' }));
+  link.href = URL.createObjectURL(new Blob([exportProfiles(collection.value.state.profiles)], { type: 'application/json' }));
   link.download = 'lichess-challenge-profiles.json';
   link.click();
   URL.revokeObjectURL(link.href);
@@ -151,7 +128,7 @@ async function importFile(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = '';
-  if (!file || !state.value) return;
+  if (!file || !collection.value) return;
 
   const imported = file.size <= MAX_IMPORT_BYTES ? parseImport(await file.text()) : Option.none();
   importFailed.value = Option.isNone(imported);
@@ -160,23 +137,19 @@ async function importFile(event: Event) {
     return;
   }
 
-  state.value = { ...state.value, profiles: [...state.value.profiles, ...imported.value] };
-  currentId.value = imported.value[0].id;
+  edit({ type: 'import', profiles: imported.value });
   importMessage.value = t('profile.imported', { count: imported.value.length }, imported.value.length);
 }
 
 async function save() {
-  if (!state.value) return;
-  // Blank names would make the profile impossible to tell apart in the lichess menu.
-  state.value = { ...state.value, profiles: state.value.profiles.map((profile, index) => ({ ...profile, name: profile.name.trim() || t('profile.unnamed', { n: index + 1 }) })) };
-  state.value = await Effect.runPromise(store.save(state.value));
-  savedSnapshot.value = JSON.stringify(state.value);
+  if (!collection.value) return;
+  collection.value = await Effect.runPromise(saveCollection(collection.value, store, n => t('profile.unnamed', { n })));
   saved.value = true;
   setTimeout(() => (saved.value = false), 2000);
 }
 
 async function reset() {
-  setRules(defaultRules());
+  edit({ type: 'reset' });
   await save();
 }
 </script>
