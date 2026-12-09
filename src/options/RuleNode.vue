@@ -35,58 +35,62 @@
       <option v-for="f in fields" :key="f.id" :value="f.id">{{ t(`fields.${f.id}`) }}</option>
     </select>
     <select class="relation" :value="ruleNode.relation" :aria-label="t('rule.relation')" @change="changeRelation(($event.target as HTMLSelectElement).value as RelationCode)">
-      <option v-for="relation in field.relations" :key="relation" :value="relation">{{ t(`relations.${relation}`) }}</option>
+      <option v-for="relation in relations" :key="relation" :value="relation">{{ t(`relations.${relation}`) }}</option>
     </select>
 
     <div class="value">
-      <div v-if="field.input === 'radio'" class="chips" role="radiogroup">
-        <label v-for="key in field.values" :key="key" class="chip" :class="{ on: ruleNode.value === Number(key) }">
-          <input class="sr-only" type="radio" :name="radioName" :checked="ruleNode.value === Number(key)" @change="setRuleValue(Number(key))" />{{ t(`values.${field.id}.${key}`) }}
+      <div v-if="value.kind === 'flag'" class="chips" role="radiogroup">
+        <label v-for="on in [true, false]" :key="String(on)" class="chip" :class="{ on: value.value === on }">
+          <input class="sr-only" type="radio" :name="radioName" :checked="value.value === on" @change="setRuleValue(setFlag(on))" />{{
+            t(`values.${ruleNode.field}.${on ? 1 : 0}`)
+          }}
         </label>
       </div>
-      <div v-else-if="field.input === 'checkbox'" class="chips">
-        <label v-for="key in field.values" :key="key" class="chip" :class="{ on: selected.includes(key) }">
-          <input class="sr-only" type="checkbox" :checked="selected.includes(key)" @change="toggle(key)" />{{ t(`values.${field.id}.${key}`) }}
+      <div v-else-if="value.kind === 'choices'" class="chips">
+        <label v-for="key in value.choices" :key="key" class="chip" :class="{ on: value.value.includes(key) }">
+          <input class="sr-only" type="checkbox" :checked="value.value.includes(key)" @change="edit(rule => setValue(rule, toggleChoice(rule, key)))" />{{
+            t(`values.${ruleNode.field}.${key}`)
+          }}
         </label>
       </div>
-      <div v-else-if="ruleNode.relation === 'between'" class="range">
+      <div v-else-if="value.kind === 'range'" class="range">
         <input
           type="number"
-          :min="field.min"
+          :min="value.bounds.min"
           step="1"
-          :value="range[0]"
+          :value="value.value[0]"
           :aria-label="t('rule.from')"
-          @input="setRange(0, ($event.target as HTMLInputElement).value)"
-          @change="settleRange"
+          @input="typeRangeEnd(0, ($event.target as HTMLInputElement).value)"
+          @change="edit(settle)"
         />
         <span>{{ t('rule.and') }}</span>
         <input
           type="number"
-          :min="field.min"
+          :min="value.bounds.min"
           step="1"
-          :value="range[1]"
+          :value="value.value[1]"
           :aria-label="t('rule.to')"
-          @input="setRange(1, ($event.target as HTMLInputElement).value)"
-          @change="settleRange"
+          @input="typeRangeEnd(1, ($event.target as HTMLInputElement).value)"
+          @change="edit(settle)"
         />
       </div>
       <input
-        v-else-if="field.type === 'integer'"
+        v-else-if="value.kind === 'number'"
         type="number"
-        :min="field.min"
+        :min="value.bounds.min"
         step="1"
         :value="ruleNode.value"
-        @input="setRuleValue(Number(($event.target as HTMLInputElement).value))"
-        @change="setRuleValue(clampNumber(field, Number(($event.target as HTMLInputElement).value)))"
+        @input="setRuleValue(typedNumber(($event.target as HTMLInputElement).value))"
+        @change="edit(settle)"
       />
       <input
-        v-else
+        v-else-if="value.kind === 'text' || value.kind === 'textList'"
         type="text"
         :value="ruleNode.value"
-        :placeholder="multiple ? t('rule.multiplePlaceholder') : ''"
+        :placeholder="value.kind === 'textList' ? t('rule.multiplePlaceholder') : ''"
         @input="setRuleValue(($event.target as HTMLInputElement).value)"
       />
-      <TeamCheck v-if="ruleNode.field === 'team-name' && typeof ruleNode.value === 'string'" :value="ruleNode.value" @replace="replaceTeam" />
+      <TeamCheck v-if="teams" :teams="teams" @replace="(from, to) => edit(rule => setValue(rule, replaceText(rule, from, to)))" />
     </div>
 
     <label class="silent" :title="t('rule.silentHint')">
@@ -101,22 +105,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { RATING_RANGE, clampNumber, fields, findField } from '@/challenge/fields';
-import type { RelationCode } from '@/challenge/relations';
-import {
-  addChild,
-  newGroup,
-  newRule,
-  removeChild,
-  replaceChild,
-  ruleIssue,
-  setCombinator,
-  setField,
-  setRelation,
-  setSilent,
-  setValue,
-  settleRange as settleRangeOf,
-} from '@/challenge/rule-tree';
+import { RATING_RANGE, fields, findField } from '@/challenge/fields';
+import { addChild, newGroup, newRule, removeChild, replaceChild, ruleIssue, setCombinator, setField, setRelation, setSilent, setValue, settle } from '@/challenge/rule-tree';
+import { readValue, relationsOf, replaceText, setFlag, setRangeEnd, toggleChoice, typedNumber, type RelationCode, type Value } from '@/challenge/value-kind';
 import { isRuleGroup, type Combinator, type Rule, type RuleGroup, type RuleNode as RuleNodeData, type RuleValue } from '@/challenge/types';
 import AppIcon from './AppIcon.vue';
 import TeamCheck from './TeamCheck.vue';
@@ -131,11 +122,16 @@ const ratingRange = RATING_RANGE;
 const issue = computed(() => ruleIssue(props.node));
 const groupNode = computed(() => (isRuleGroup(props.node) ? props.node : undefined));
 const ruleNode = computed(() => (isRuleGroup(props.node) ? undefined : props.node));
-const field = computed(() => findField(ruleNode.value?.field ?? ''));
-const multiple = computed(() => ruleNode.value?.relation === 'in' || ruleNode.value?.relation === 'not_in');
+const relations = computed(() => relationsOf(findField(ruleNode.value?.field ?? '').holds));
+// The kind of the value decides which input is shown.
+const value = computed((): Value => (ruleNode.value ? readValue(ruleNode.value) : { kind: 'none' }));
 const radioName = `rule-${Math.random().toString(36).slice(2)}`;
-const range = computed(() => (Array.isArray(ruleNode.value?.value) ? (ruleNode.value.value as unknown[]) : [0, 0]));
-const selected = computed(() => (Array.isArray(ruleNode.value?.value) ? (ruleNode.value.value as string[]) : []));
+// The teams a rule names are looked up on lichess.
+const teams = computed(() => {
+  if (ruleNode.value?.field !== 'team-name') return undefined;
+  if (value.value.kind === 'textList') return value.value.value;
+  return value.value.kind === 'text' ? [value.value.value].filter(team => team !== '') : undefined;
+});
 
 const editGroup = (edit: (group: RuleGroup) => RuleNodeData) => groupNode.value && emit('change', edit(groupNode.value));
 const edit = (change: (rule: Rule) => Rule) => ruleNode.value && emit('change', change(ruleNode.value));
@@ -144,24 +140,7 @@ const setRuleValue = (value: RuleValue) => edit(rule => setValue(rule, value));
 const changeField = (id: string) => edit(rule => setField(rule, id));
 const changeRelation = (relation: RelationCode) => edit(rule => setRelation(rule, relation));
 
-// Typing may pass through values that are not allowed (like a minus sign), so a value is only settled once the field is left.
-const settleRange = () => edit(rule => settleRangeOf(rule, range.value));
-
-function replaceTeam(from: string, to: string) {
-  const parts = String(ruleNode.value?.value)
-    .split(';')
-    .map(part => (part.trim() === from ? to : part.trim()))
-    .filter(part => part !== '');
-  setRuleValue([...new Set(parts)].join(';'));
-}
-
-const toggle = (key: string) => setRuleValue(selected.value.includes(key) ? selected.value.filter(k => k !== key) : [...selected.value, key]);
-
-function setRange(index: 0 | 1, raw: string) {
-  const next = [...range.value] as number[];
-  next[index] = Number(raw);
-  setRuleValue(next);
-}
+const typeRangeEnd = (index: 0 | 1, typed: string) => edit(rule => setValue(rule, setRangeEnd(rule, index, typed)));
 </script>
 
 <style>

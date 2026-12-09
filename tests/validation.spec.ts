@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { clampNumber, findField } from '@/challenge/fields';
 import { countIssues, newGroup, newRule, ruleIssue } from '@/challenge/rule-tree';
 import type { Rule, RuleGroup } from '@/challenge/types';
 import { defaultRules } from '@/challenge/profiles';
@@ -51,15 +50,6 @@ describe('numbers', () => {
 
   it('should reject fractions', () => {
     expect(ruleIssue(rule({ field: 'rating', relation: 'greater', value: 1500.5 }))).toBe('notInteger');
-  });
-});
-
-describe('clampNumber', () => {
-  it('should round and keep numbers within the minimum', () => {
-    const rating = findField('rating');
-    expect(clampNumber(rating, -20)).toBe(0);
-    expect(clampNumber(rating, 1500.6)).toBe(1501);
-    expect(clampNumber(rating, Number.NaN)).toBe(0);
   });
 });
 

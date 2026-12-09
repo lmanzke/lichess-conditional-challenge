@@ -38,7 +38,8 @@ interface Entry {
   check?: TeamCheck;
 }
 
-const props = defineProps<{ value: string }>();
+/** The teams are the ids a rule names, as they were typed. */
+const props = defineProps<{ teams: ReadonlyArray<string> }>();
 const emit = defineEmits<{ replace: [from: string, to: string] }>();
 const { t } = useI18n();
 
@@ -51,17 +52,10 @@ const kind = (entry: Entry) => (entry.state === 'checking' ? 'pending' : !entry.
 let timer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
 
-// Rules accept several teams separated by ';'. Typing is debounced so that not every keystroke asks lichess.
-const check = (value: string) => {
+// Typing is debounced so that not every keystroke asks lichess.
+const check = (teams: ReadonlyArray<string>) => {
   const mine = ++generation;
-  const inputs = [
-    ...new Set(
-      value
-        .split(';')
-        .map(part => part.trim())
-        .filter(part => part !== '')
-    ),
-  ].slice(0, MAX_TEAMS);
+  const inputs = [...new Set(teams)].slice(0, MAX_TEAMS);
   entries.value = inputs.map(input => entries.value.find(entry => entry.input === input && entry.state === 'done') ?? { input, state: 'checking' });
 
   inputs.forEach(async input => {
@@ -74,10 +68,10 @@ const check = (value: string) => {
 };
 
 watch(
-  () => props.value,
-  value => {
+  () => props.teams.join(';'),
+  () => {
     clearTimeout(timer);
-    timer = setTimeout(() => check(value), DEBOUNCE_MS);
+    timer = setTimeout(() => check(props.teams), DEBOUNCE_MS);
   },
   { immediate: true }
 );

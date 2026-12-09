@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Effect } from 'effect';
 import { fields, findField } from '@/challenge/fields';
-import { addChild, newGroup, newRule, removeChild, replaceChild, ruleIssue, setCombinator, setField, setRelation, setSilent, settleRange } from '@/challenge/rule-tree';
+import { addChild, newGroup, newRule, removeChild, replaceChild, ruleIssue, setCombinator, setField, setRelation, setSilent, settle } from '@/challenge/rule-tree';
 import { convertRule } from '@/challenge/spec';
 import { isRuleGroup } from '@/challenge/types';
+import { relationsOf } from '@/challenge/value-kind';
 import { makeChallenge, runSpec } from './helpers';
 
 describe('every field', () => {
@@ -19,7 +20,7 @@ describe('every field', () => {
 
     // Fields that need typing or a choice start with a warning, anything else starts fine.
     expect([undefined, 'emptyValue', 'noChoice']).toContain(ruleIssue(rule));
-    expect(findField(id).relations).toContain(rule.relation);
+    expect(relationsOf(findField(id).holds)).toContain(rule.relation);
     await expect(runSpec(convertRule(rule), challenge, lichess)).resolves.toHaveProperty('isSatisfied');
   });
 });
@@ -38,8 +39,12 @@ describe('editing a rule tree', () => {
     expect(setRelation(rule, 'greater').value).toBe(1500);
   });
 
-  it('should round the numbers of a range to the allowed minimum', () => {
-    expect(settleRange(newRule('encounters'), [-4, '7.4']).value).toEqual([0, 7]);
+  it('should round the numbers of a rule to the allowed minimum', () => {
+    expect(settle({ ...newRule('encounters'), relation: 'between', value: [-4, 7.4] }).value).toEqual([0, 7]);
+    expect(settle({ ...newRule('rating'), value: 1500.6 }).value).toBe(1501);
+    expect(settle({ ...newRule('rating'), value: -20 }).value).toBe(0);
+    expect(settle({ ...newRule('rating'), value: Number.NaN }).value).toBe(0);
+    expect(settle({ ...newRule('user-id'), value: 'bob' }).value).toBe('bob');
   });
 
   it('should add, replace and remove children without changing the original', () => {

@@ -15,9 +15,8 @@ export enum DeclineReason {
   ONLY_BOTS = 'onlybot',
 }
 
-export type RuleValueType = string | number | boolean | string[];
-/** What the options page stores; 'between' rules hold two numbers. */
-export type RuleValue = RuleValueType | number[];
+/** The value of a rule as it is stored. What it means depends on the field and the relation of the rule, see the value kind module. */
+export type RuleValue = string | number | boolean | string[] | number[];
 
 export type SatisfiedSpecResult = { isSatisfied: true };
 export type UnsatisfiedSpecResult = { isSatisfied: false; silent: boolean; reason: DeclineReason };
@@ -38,7 +37,7 @@ export interface EncounterCount {
 /** A leaf of the rule tree: compares one field of a challenge with a value. */
 export type Rule = {
   readonly field: string;
-  /** The code of a relation, see `mapRelation`. */
+  /** The code of a relation. One that is not known counts as 'equal'. */
   readonly relation: string;
   readonly value: RuleValue;
   readonly silent: boolean;
