@@ -1,8 +1,8 @@
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
 import { currentProfile, editProfiles, isDirty, openProfiles, saveCollection, type ProfileCollection, type ProfileEdit } from '@/challenge/profile-collection';
-import { makeProfileStore } from '@/challenge/profile-store';
-import { defaultRules, loadProfiles, newProfile } from '@/challenge/profiles';
+import { ProfileStore } from '@/challenge/profile-store';
+import { defaultRules, newProfile } from '@/challenge/profiles';
 import type { RuleNode } from '@/challenge/types';
 import { fakeStorage } from './helpers';
 
@@ -131,7 +131,7 @@ describe('editing the collection', () => {
 describe('saving the collection', () => {
   const stored = () => {
     const storage = fakeStorage();
-    return { storage, store: makeProfileStore(storage) };
+    return { storage, store: ProfileStore.make(storage) };
   };
   const unnamed = (n: number) => `Profile ${n}`;
 
@@ -145,7 +145,7 @@ describe('saving the collection', () => {
     expect(names(saved)).toEqual(['Main', 'Profile 2', 'Third']);
     expect(isDirty(saved)).toBe(false);
     expect(saved.currentId).toBe(edited.currentId);
-    expect((await run(loadProfiles(storage))).profiles.map(profile => profile.name)).toEqual(['Main', 'Profile 2', 'Third']);
+    expect((await run(ProfileStore.make(storage).load)).profiles.map(profile => profile.name)).toEqual(['Main', 'Profile 2', 'Third']);
   });
 
   it('should keep a Profile that was activated elsewhere in the meantime', async () => {
@@ -153,7 +153,7 @@ describe('saving the collection', () => {
     const [a, b] = [newProfile('A'), newProfile('B')];
     await run(store.save({ activeId: a.id, profiles: [a, b] }));
     const collection = openProfiles(await run(store.load));
-    await run(makeProfileStore(storage).setActive(b.id));
+    await run(ProfileStore.make(storage).setActive(b.id));
 
     const saved = await run(saveCollection(editProfiles(collection, { type: 'rename', name: 'Edited' }), store, unnamed));
 

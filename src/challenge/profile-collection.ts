@@ -94,7 +94,7 @@ export const editProfiles = (collection: ProfileCollection, edit: ProfileEdit): 
  * Stores the collection and returns what was stored. Blank names would make a Profile impossible to tell apart in the lichess menu, so they
  * are replaced by `unnamed(n)` (n is the position, from 1). The active Profile may differ afterwards, see `ProfileStore.save`.
  */
-export const saveCollection = (collection: ProfileCollection, store: ProfileStore, unnamed: (n: number) => string): Effect.Effect<ProfileCollection, Error> =>
+export const saveCollection = (collection: ProfileCollection, store: ProfileStore['Service'], unnamed: (n: number) => string): Effect.Effect<ProfileCollection, Error> =>
   Effect.gen(function* () {
     const named = collection.state.profiles.map((profile, index) => ({ ...profile, name: profile.name.trim() || unnamed(index + 1) }));
     const state = yield* store.save({ ...collection.state, profiles: named });

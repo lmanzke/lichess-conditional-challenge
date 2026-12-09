@@ -1,8 +1,8 @@
 import { Data, Effect, Random } from 'effect';
 import { ChallengeInbox } from '@/challenge/inbox';
 import type { Lichess } from '@/challenge/lichess-api';
+import { ProfileStore } from '@/challenge/profile-store';
 import { convertRule } from '@/challenge/spec';
-import { getLichessPrefs } from '@/challenge/storage';
 import { triageAll, triageUntilMatch, type Declination } from '@/challenge/triage';
 
 export class NoMatchingChallenge extends Data.TaggedError('NoMatchingChallenge')<{ readonly message: string }> {
@@ -13,13 +13,14 @@ export class NoMatchingChallenge extends Data.TaggedError('NoMatchingChallenge')
 
 export type ActionResult = { readonly kind: 'accepted' } | { readonly kind: 'declined'; readonly count: number };
 
-type Needs = Lichess | ChallengeInbox;
+/** What the actions work with: the inbox of the page, the profiles of the player, and lichess for what the rules ask about a challenger. */
+export type ActionNeeds = Lichess | ChallengeInbox | ProfileStore;
 
-/** Reads the configured rules and the challenges currently in the inbox. */
+/** Reads the rule tree of the active profile and the challenges currently in the inbox. */
 const loadSpecAndChallenges = Effect.gen(function* () {
-  const rule = yield* getLichessPrefs;
+  const ruleTree = yield* (yield* ProfileStore).activeRuleTree;
   const inbox = yield* ChallengeInbox;
-  return { inbox, spec: convertRule(rule), challenges: yield* inbox.incoming };
+  return { inbox, ruleTree, spec: convertRule(ruleTree), challenges: yield* inbox.incoming };
 });
 
 const decline = (declinations: ReadonlyArray<Declination>) =>
@@ -32,7 +33,7 @@ const decline = (declinations: ReadonlyArray<Declination>) =>
  * Goes through the challenges in random order and accepts the first one that matches.
  * Non-matching challenges seen on the way are declined, unless the failed rule is silent.
  */
-export const acceptMatchingChallenge: Effect.Effect<ActionResult, Error | NoMatchingChallenge, Needs> = Effect.gen(function* () {
+export const acceptMatchingChallenge: Effect.Effect<ActionResult, Error | NoMatchingChallenge, ActionNeeds> = Effect.gen(function* () {
   const { inbox, spec, challenges } = yield* loadSpecAndChallenges;
   const { match, declined } = yield* triageUntilMatch(spec, yield* Random.shuffle(challenges));
 
@@ -44,7 +45,7 @@ export const acceptMatchingChallenge: Effect.Effect<ActionResult, Error | NoMatc
   return { kind: 'accepted' };
 });
 
-export const declineUnmatchingChallenges: Effect.Effect<ActionResult, Error, Needs> = Effect.gen(function* () {
+export const declineUnmatchingChallenges: Effect.Effect<ActionResult, Error, ActionNeeds> = Effect.gen(function* () {
   const { spec, challenges } = yield* loadSpecAndChallenges;
   const declined = yield* triageAll(spec, challenges);
 
@@ -53,7 +54,6 @@ export const declineUnmatchingChallenges: Effect.Effect<ActionResult, Error, Nee
 });
 
 export const logInfo = Effect.gen(function* () {
-  const rules = yield* getLichessPrefs;
-  const { challenges } = yield* loadSpecAndChallenges;
-  return { rules, challenges };
+  const { ruleTree, challenges } = yield* loadSpecAndChallenges;
+  return { rules: ruleTree, challenges };
 });

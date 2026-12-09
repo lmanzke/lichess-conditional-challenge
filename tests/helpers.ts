@@ -1,7 +1,7 @@
 import { Effect, Layer } from 'effect';
 import { ChallengeInbox } from '@/challenge/inbox';
 import { Lichess } from '@/challenge/lichess-api';
-import type { StorageArea } from '@/challenge/profiles';
+import type { StorageArea } from '@/challenge/profile-store';
 import type { Challenge, DeclineReason, Spec } from '@/challenge/types';
 
 export const makeChallenge = (overrides: Partial<Challenge> = {}): Challenge => ({

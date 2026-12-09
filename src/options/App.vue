@@ -68,13 +68,14 @@
 import { Effect, Option } from 'effect';
 import { useI18n } from 'vue-i18n';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { chromeProfileStore } from '@/challenge/profile-store';
+import type { ProfileStore } from '@/challenge/profile-store';
 import { currentProfile, editProfiles, isDirty, openProfiles, saveCollection, type ProfileCollection, type ProfileEdit } from '@/challenge/profile-collection';
-import { exportProfiles, parseImport } from '@/challenge/profiles';
+import { exportProfiles, parseImport } from '@/challenge/profile-format';
 import { countIssues, describeRule } from '@/challenge/rule-tree';
 import AppIcon from './AppIcon.vue';
 import RuleNode from './RuleNode.vue';
 
+const props = defineProps<{ store: ProfileStore['Service'] }>();
 const { t } = useI18n();
 
 // The collection is immutable, so every edit replaces it; a shallow ref is enough to notice that.
@@ -83,7 +84,7 @@ const saved = ref(false);
 const fileInput = ref<HTMLInputElement>();
 const importMessage = ref('');
 const importFailed = ref(false);
-const store = chromeProfileStore();
+const store = props.store;
 const dirty = computed(() => collection.value !== undefined && isDirty(collection.value));
 const warnOnLeave = (event: BeforeUnloadEvent) => {
   if (dirty.value) event.preventDefault();
