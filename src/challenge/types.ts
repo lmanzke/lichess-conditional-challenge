@@ -37,7 +37,7 @@ export interface EncounterCount {
 /** A leaf of the rule tree: compares one field of a challenge with a value. */
 export type Rule = {
   readonly field: string;
-  /** The code of a relation. One that is not known counts as 'equal'. */
+  /** The code of a relation. With one that is not known, the rule is never satisfied. */
   readonly relation: string;
   readonly value: RuleValue;
   readonly silent: boolean;

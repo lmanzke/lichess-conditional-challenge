@@ -20,7 +20,7 @@ describe('every field', () => {
 
     // Fields that need typing or a choice start with a warning, anything else starts fine.
     expect([undefined, 'emptyValue', 'noChoice']).toContain(ruleIssue(rule));
-    expect(relationsOf(findField(id).holds)).toContain(rule.relation);
+    expect(relationsOf(findField(id)!.holds)).toContain(rule.relation);
     await expect(runSpec(convertRule(rule), challenge, lichess)).resolves.toHaveProperty('isSatisfied');
   });
 });
@@ -45,6 +45,10 @@ describe('editing a rule tree', () => {
     expect(settle({ ...newRule('rating'), value: -20 }).value).toBe(0);
     expect(settle({ ...newRule('rating'), value: Number.NaN }).value).toBe(0);
     expect(settle({ ...newRule('user-id'), value: 'bob' }).value).toBe('bob');
+  });
+
+  it('should start with the first field for one that is not known', () => {
+    expect(newRule('nonsense')).toEqual(newRule('team-name'));
   });
 
   it('should add, replace and remove children without changing the original', () => {

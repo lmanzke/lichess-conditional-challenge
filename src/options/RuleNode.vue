@@ -32,9 +32,11 @@
 
   <div v-else-if="ruleNode" class="rule" :class="{ invalid: issue }">
     <select class="rule-field" :value="ruleNode.field" :aria-label="t('rule.field')" @change="changeField(($event.target as HTMLSelectElement).value)">
+      <option v-if="!field" :value="ruleNode.field">{{ ruleNode.field }}</option>
       <option v-for="f in fields" :key="f.id" :value="f.id">{{ t(`fields.${f.id}`) }}</option>
     </select>
     <select class="relation" :value="ruleNode.relation" :aria-label="t('rule.relation')" @change="changeRelation(($event.target as HTMLSelectElement).value as RelationCode)">
+      <option v-if="!relations.includes(ruleNode.relation as RelationCode)" :value="ruleNode.relation">{{ ruleNode.relation }}</option>
       <option v-for="relation in relations" :key="relation" :value="relation">{{ t(`relations.${relation}`) }}</option>
     </select>
 
@@ -122,7 +124,9 @@ const ratingRange = RATING_RANGE;
 const issue = computed(() => ruleIssue(props.node));
 const groupNode = computed(() => (isRuleGroup(props.node) ? props.node : undefined));
 const ruleNode = computed(() => (isRuleGroup(props.node) ? undefined : props.node));
-const relations = computed(() => relationsOf(findField(ruleNode.value?.field ?? '').holds));
+// A rule can name a field or a relation that is not known. It is shown as it is stored, until another one is chosen.
+const field = computed(() => findField(ruleNode.value?.field ?? ''));
+const relations = computed(() => (field.value ? relationsOf(field.value.holds) : []));
 // The kind of the value decides which input is shown.
 const value = computed((): Value => (ruleNode.value ? readValue(ruleNode.value) : { kind: 'none' }));
 const radioName = `rule-${Math.random().toString(36).slice(2)}`;

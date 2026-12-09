@@ -86,5 +86,5 @@ export const fields: ReadonlyArray<FieldDefinition> = [
   { id: 'challengeColor', holds: choices('black', 'white', 'random'), test: own(challenge => challenge.color) },
 ];
 
-/** Rules about an unknown field are treated as rules about teams, as they always were. */
-export const findField = (id: string): FieldDefinition => fields.find(field => field.id === id) ?? fields[0];
+/** The Field with this id, if there is one. A rule can name one that is not known: it may be from a newer version, or edited by hand. */
+export const findField = (id: string): FieldDefinition | undefined => fields.find(field => field.id === id);

@@ -1,10 +1,10 @@
-import { findField } from '@/challenge/fields';
+import { fields, findField } from '@/challenge/fields';
 import type { Translate } from '@/i18n';
 import { isRuleGroup, type Combinator, type Rule, type RuleGroup, type RuleNode, type RuleValue } from '@/challenge/types';
-import { describeValue, relationsOf, settleNumbers, startValue, valueIssue, type RelationCode, type ValueIssue } from '@/challenge/value-kind';
+import { describeValue, isRelation, relationsOf, settleNumbers, startValue, valueIssue, valueIssues, type RelationCode } from '@/challenge/value-kind';
 
 export const newRule = (fieldId = 'rating'): Rule => {
-  const field = findField(fieldId);
+  const field = findField(fieldId) ?? fields[0];
   const relation = relationsOf(field.holds)[0];
   return { field: field.id, relation, value: startValue(field.holds, relation), silent: false };
 };
@@ -16,7 +16,11 @@ export const newGroup = (): RuleGroup => ({ combinator: 'AND', children: [newRul
 /** Another field starts over with the value of its own, only the silent flag is kept. */
 export const setField = (rule: Rule, fieldId: string): Rule => ({ ...newRule(fieldId), silent: rule.silent });
 
-export const setRelation = (rule: Rule, relation: RelationCode): Rule => ({ ...rule, relation, value: startValue(findField(rule.field).holds, relation) });
+/** Another relation starts over with a value that fits it. */
+export const setRelation = (rule: Rule, relation: RelationCode): Rule => {
+  const field = findField(rule.field);
+  return { ...rule, relation, value: field ? startValue(field.holds, relation) : rule.value };
+};
 
 export const setValue = (rule: Rule, value: RuleValue): Rule => ({ ...rule, value });
 
@@ -40,15 +44,19 @@ export const replaceChild = (group: RuleGroup, index: number, next: RuleNode): R
 export const describeRule = (node: RuleNode, t: Translate, depth = 0): string => {
   const indent = '  '.repeat(depth);
   if (!isRuleGroup(node)) {
-    const field = findField(node.field);
+    // What is not known has no name, so it is called what the rule calls it.
+    const field = findField(node.field) ? t(`fields.${node.field}`) : node.field;
+    const relation = isRelation(node.relation) ? t(`relations.${node.relation}`) : node.relation;
     const silent = node.silent ? ` (${t('describe.silent')})` : '';
-    return `${indent}• ${t(`fields.${field.id}`)} ${t(`relations.${node.relation}`)} ${describeValue(node, t)}${silent}`;
+    return `${indent}• ${field} ${relation} ${describeValue(node, t)}${silent}`;
   }
   const head = `${indent}${depth === 0 ? '' : '• '}${t(node.combinator === 'OR' ? 'describe.anyOf' : 'describe.allOf')}:`;
   return [head, ...node.children.map(child => describeRule(child, t, depth + 1))].join('\n');
 };
 
-export type RuleIssue = 'emptyGroup' | ValueIssue;
+/** Everything that can be wrong with a node of a rule tree. Each has a message `issues.<issue>`. */
+export const ruleIssues = ['emptyGroup', ...valueIssues] as const;
+export type RuleIssue = (typeof ruleIssues)[number];
 
 /** What is wrong with this node itself (not with its children). Such a rule is saved anyway, but can never match or never fail as intended. */
 export const ruleIssue = (node: RuleNode): RuleIssue | undefined => {

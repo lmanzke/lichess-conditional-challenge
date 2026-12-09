@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { fields, findField } from '@/challenge/fields';
 import type { Rule, RuleValue } from '@/challenge/types';
-import { comparison, readValue, relationsOf, replaceText, setFlag, setRangeEnd, startValue, toggleChoice, typedNumber, valueIssue, type Candidate } from '@/challenge/value-kind';
+import {
+  comparison,
+  readValue,
+  relationsOf,
+  replaceText,
+  setFlag,
+  setRangeEnd,
+  startValue,
+  toggleChoice,
+  typedNumber,
+  valueIssue,
+  type Candidate,
+  type Holds,
+} from '@/challenge/value-kind';
+
+const holdsOf = (id: string): Holds => {
+  const field = findField(id);
+  if (!field) throw new Error(`no field ${id}`);
+  return field.holds;
+};
 
 const rule = (field: string, relation: string, value: RuleValue): Rule => ({ field, relation, value, silent: false });
 const holds = (field: string, relation: string, value: RuleValue, candidate: Candidate) => comparison(rule(field, relation, value))(candidate);
@@ -28,28 +47,28 @@ describe('the kind of a value', () => {
     expect(readValue(rule('variant', 'equal', 'atomic'))).toEqual({ kind: 'none' });
   });
 
-  it('should take a relation it does not know as equal', () => {
-    expect(readValue(rule('rating', 'roughly', 1500))).toMatchObject({ kind: 'number', value: 1500 });
-    expect(holds('rating', 'roughly', 1500, 1500)).toBe(true);
-    expect(holds('rating', 'roughly', 1500, 1501)).toBe(false);
+  it('should be none for a relation or a field that is not known', () => {
+    expect(readValue(rule('rating', 'roughly', 1500))).toEqual({ kind: 'none' });
+    expect(readValue(rule('rating', '', 1500))).toEqual({ kind: 'none' });
+    expect(readValue(rule('nonsense', 'equal', 'x'))).toEqual({ kind: 'none' });
   });
 });
 
 describe('relations', () => {
   it('should be the ones of what the field holds', () => {
-    expect(relationsOf(findField('rating').holds)).toEqual(['less', 'less_or_equal', 'greater', 'greater_or_equal', 'between', 'equal']);
-    expect(relationsOf(findField('rated').holds)).toEqual(['equal']);
-    expect(relationsOf(findField('variant').holds)).toEqual(['in', 'not_in']);
-    expect(relationsOf(findField('team-name').holds)).toEqual(['equal', 'not_equal', 'not_in', 'in']);
+    expect(relationsOf(holdsOf('rating'))).toEqual(['less', 'less_or_equal', 'greater', 'greater_or_equal', 'between', 'equal']);
+    expect(relationsOf(holdsOf('rated'))).toEqual(['equal']);
+    expect(relationsOf(holdsOf('variant'))).toEqual(['in', 'not_in']);
+    expect(relationsOf(holdsOf('team-name'))).toEqual(['equal', 'not_equal', 'not_in', 'in']);
   });
 
   it('should let every number be compared for equality, also encounters', () => {
-    expect(relationsOf(findField('encounters').holds)).toContain('equal');
+    expect(relationsOf(holdsOf('encounters'))).toContain('equal');
     expect(holds('encountersToday', 'equal', 0, 0)).toBe(true);
   });
 
   it.each(fields.map(field => field.id))('%s should start every relation with a value of the right kind', id => {
-    const { holds } = findField(id);
+    const holds = holdsOf(id);
     for (const relation of relationsOf(holds)) {
       expect(readValue(rule(id, relation, startValue(holds, relation))).kind).not.toBe('none');
     }
@@ -106,6 +125,13 @@ describe('comparison', () => {
     expect(holds('team-name', 'in', 'a;;', '')).toBe(false);
   });
 
+  it('should never hold for a relation or a field that is not known', () => {
+    expect(holds('rating', 'roughly', 1500, 1500)).toBe(false);
+    expect(holds('rating', '', 1500, 1500)).toBe(false);
+    expect(holds('nonsense', 'equal', 'x', 'x')).toBe(false);
+    expect(holds('nonsense', 'not_equal', 'x', 'y')).toBe(false);
+  });
+
   it('should never hold if the field has no value for the relation', () => {
     expect(holds('user-id', 'between', [1, 2], 'bob')).toBe(false);
     expect(holds('rating', 'not_in', '1;2', 3)).toBe(false);
@@ -128,9 +154,20 @@ describe('comparison', () => {
 });
 
 describe('issues', () => {
-  it('should not find any in a flag or a value that is none', () => {
+  it('should not find any in a flag', () => {
     expect(valueIssue(rule('rated', 'equal', 0))).toBeUndefined();
-    expect(valueIssue(rule('user-id', 'between', ''))).toBeUndefined();
+  });
+
+  it('should find a field that is not known', () => {
+    expect(valueIssue(rule('nonsense', 'equal', 'x'))).toBe('unknownField');
+    expect(valueIssue(rule('nonsense', 'nonsense', 'x'))).toBe('unknownField');
+  });
+
+  it('should find a relation that is not known, or not one of the field', () => {
+    expect(valueIssue(rule('rating', 'nonsense', 5))).toBe('unknownRelation');
+    expect(valueIssue(rule('rating', '', 5))).toBe('unknownRelation');
+    expect(valueIssue(rule('user-id', 'between', ''))).toBe('unknownRelation');
+    expect(valueIssue(rule('rating', 'not_equal', 5))).toBe('unknownRelation');
   });
 
   it('should find a number that is none', () => {

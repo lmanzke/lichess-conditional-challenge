@@ -24,6 +24,22 @@ describe('team rules', () => {
   });
 });
 
+describe('rules that name what is not known', () => {
+  it('should never match for a field that is not known, and not be taken for team rules', async () => {
+    const teamsOf = vi.fn(() => Effect.succeed([team('team1')]));
+    const result = await runSpec(convertRule(rule({ field: 'nonsense', relation: 'in', value: 'team1', silent: true })), makeChallenge(), { teamsOf });
+
+    expect(result).toEqual({ isSatisfied: false, silent: true, reason: DeclineReason.RULE_FAILED });
+    expect(teamsOf).not.toHaveBeenCalled();
+  });
+
+  it('should never match for a relation that is not known, not even as an equal', async () => {
+    const result = await runSpec(convertRule(rule({ field: 'rating', relation: 'nonsense', value: 1600 })), makeChallenge());
+
+    expect(result).toEqual({ isSatisfied: false, silent: false, reason: DeclineReason.RULE_FAILED });
+  });
+});
+
 describe('encounter rules', () => {
   it('should compare against the total number of games with the current user', async () => {
     const crosstable = vi.fn(() => Effect.succeed({ nbGames: 4, users: {} }));

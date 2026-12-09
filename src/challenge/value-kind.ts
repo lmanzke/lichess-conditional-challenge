@@ -38,10 +38,12 @@ export type Value =
   | { readonly kind: 'text'; readonly value: string }
   /** `raw` is the list as it was typed, entries separated by ';'. */
   | { readonly kind: 'textList'; readonly value: ReadonlyArray<string>; readonly raw: string }
-  /** The Field has no Value for the Relation of the Rule. Such a Rule is never satisfied. */
+  /** There is no Value: the Field or the Relation of the Rule is not known, or they do not go together. Such a Rule is never satisfied. */
   | { readonly kind: 'none' };
 
-export type ValueIssue = 'noChoice' | 'emptyValue' | 'rangeReversed' | 'belowMinimum' | 'notInteger' | 'implausible';
+/** Everything that can be wrong with the Value of a rule. */
+export const valueIssues = ['unknownField', 'unknownRelation', 'noChoice', 'emptyValue', 'rangeReversed', 'belowMinimum', 'notInteger', 'implausible'] as const;
+export type ValueIssue = (typeof valueIssues)[number];
 
 const relationsOfKind: { readonly [K in Holds['kind']]: ReadonlyArray<RelationCode> } = {
   number: ['less', 'less_or_equal', 'greater', 'greater_or_equal', 'between', 'equal'],
@@ -52,11 +54,11 @@ const relationsOfKind: { readonly [K in Holds['kind']]: ReadonlyArray<RelationCo
 
 const allRelations: ReadonlyArray<string> = Object.values(relationsOfKind).flat();
 
+/** True for the code of a Relation that exists. A rule can hold one that does not: it may be from a newer version, or edited by hand. */
+export const isRelation = (code: string): code is RelationCode => allRelations.includes(code);
+
 /** The Relations that make sense for what a Field holds. A new Rule starts with the first. */
 export const relationsOf = (holds: Holds): ReadonlyArray<RelationCode> => relationsOfKind[holds.kind];
-
-/** A Relation that is not known is taken as 'equal', as it always was. */
-const relationOf = (rule: Rule): RelationCode => (allRelations.includes(rule.relation) ? (rule.relation as RelationCode) : 'equal');
 
 const toNumber = (stored: unknown): number => {
   if (typeof stored === 'number') return stored;
@@ -74,8 +76,8 @@ const parseList = (raw: string): string[] =>
     .map(entry => entry.trim())
     .filter(entry => entry !== '');
 
-const read = (holds: Holds, relation: RelationCode, stored: RuleValue): Value => {
-  if (!relationsOf(holds).includes(relation)) {
+const read = (holds: Holds | undefined, relation: string, stored: RuleValue): Value => {
+  if (!holds || !isRelation(relation) || !relationsOf(holds).includes(relation)) {
     return { kind: 'none' };
   }
   switch (holds.kind) {
@@ -94,7 +96,7 @@ const read = (holds: Holds, relation: RelationCode, stored: RuleValue): Value =>
 };
 
 /** The Value of a rule. Its kind follows from the Field and the Relation of the rule. */
-export const readValue = (rule: Rule): Value => read(findField(rule.field).holds, relationOf(rule), rule.value);
+export const readValue = (rule: Rule): Value => read(findField(rule.field)?.holds, rule.relation, rule.value);
 
 /** The stored value a new rule starts with. */
 export const startValue = (holds: Holds, relation: RelationCode): RuleValue => {
@@ -135,15 +137,17 @@ export const valueIssue = (rule: Rule): ValueIssue | undefined => {
     case 'textList':
       return value.value.length > 0 ? undefined : 'emptyValue';
     case 'flag':
-    case 'none':
       return undefined;
+    case 'none':
+      // The relation is not known, or it is not one of this field.
+      return findField(rule.field) ? 'unknownRelation' : 'unknownField';
   }
 };
 
 /** The Value of a rule as it reads in the outline of a rule tree. */
 export const describeValue = (rule: Rule, t: Translate): string => {
   const value = readValue(rule);
-  const label = (key: string | number) => t(`values.${findField(rule.field).id}.${key}`);
+  const label = (key: string | number) => t(`values.${rule.field}.${key}`);
   switch (value.kind) {
     case 'number':
       return String(value.value);
@@ -178,11 +182,11 @@ const numberComparisons: { readonly [K in RelationCode]?: (candidate: number, va
  */
 export const comparison = (rule: Rule): Predicate.Predicate<Candidate> => {
   const value = readValue(rule);
-  const relation = relationOf(rule);
+  const relation = rule.relation;
   const negated = relation === 'not_equal' || relation === 'not_in';
   switch (value.kind) {
     case 'number': {
-      const compare = numberComparisons[relation] ?? never;
+      const compare = (isRelation(relation) ? numberComparisons[relation] : undefined) ?? never;
       return candidate => typeof candidate === 'number' && compare(candidate, value.value);
     }
     case 'range': {
