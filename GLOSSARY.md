@@ -60,6 +60,14 @@ _Avoid_: Attribute, criterion
 The comparison a Rule applies, such as less than, between, or in.
 _Avoid_: Operator
 
+**Value**:
+What a Rule compares the Field of a Challenge against, such as a rating, a range of ratings or a set of variants.
+_Avoid_: Operand, argument
+
+**Value kind**:
+The form a Value takes, decided by the Field and the Relation of its Rule: a number, a range (two numbers), a flag, a set of choices, a text or a list of texts.
+_Avoid_: Input type, value type
+
 **Silent rule**:
 A Rule marked so that a Challenge failing it is neither accepted nor declined, but left alone.
 
@@ -94,4 +102,5 @@ The reason lichess is given when a Challenge is declined.
 - A **Profile** holds exactly one **Rule tree**.
 - A **Rule tree** is made of **Rule groups** and **Rules**; a **Rule group** has a **Combinator** and child nodes.
 - A **Rule** is about one **Field** and uses one **Relation**.
+- A **Rule** holds one **Value**, whose **Value kind** follows from its **Field** and **Relation**.
 - Evaluating a **Challenge** against a **Spec** yields a **Match** or a **Failure**; a **Failure** is either silent or not.

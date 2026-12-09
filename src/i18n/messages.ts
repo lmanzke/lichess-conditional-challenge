@@ -63,6 +63,8 @@ export const en = {
     notInteger: 'Only whole numbers are possible here.',
     implausible: 'Ratings outside {min}–{max} are unlikely to occur, is this what you want?',
     rangeReversed: 'The first number is larger than the second one, so this rule never matches.',
+    unknownField: 'This field is not known, so this rule never matches.',
+    unknownRelation: 'This field cannot be compared with this operator, so this rule never matches.',
     summary: 'No problems | 1 rule may not work as intended | {count} rules may not work as intended',
   },
   describe: {
@@ -192,6 +194,8 @@ export const de: Messages = {
     notInteger: 'Hier sind nur ganze Zahlen möglich.',
     implausible: 'Wertungen außerhalb von {min}–{max} kommen auf lichess normalerweise nicht vor, war das gewollt?',
     rangeReversed: 'Die erste Zahl ist größer als die zweite, die Regel trifft daher nie zu.',
+    unknownField: 'Dieses Feld ist unbekannt, die Regel trifft daher nie zu.',
+    unknownRelation: 'Dieses Feld lässt sich mit diesem Operator nicht vergleichen, die Regel trifft daher nie zu.',
     summary: 'Keine Probleme | 1 Regel funktioniert eventuell nicht wie gedacht | {count} Regeln funktionieren eventuell nicht wie gedacht',
   },
   describe: {

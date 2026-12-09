@@ -1,12 +1,12 @@
-import { clampNumber, defaultValue, findField } from '@/challenge/fields';
+import { fields, findField } from '@/challenge/fields';
 import type { Translate } from '@/i18n';
-import type { RelationCode } from '@/challenge/relations';
 import { isRuleGroup, type Combinator, type Rule, type RuleGroup, type RuleNode, type RuleValue } from '@/challenge/types';
+import { describeValue, isRelation, relationsOf, settleNumbers, startValue, valueIssue, valueIssues, type RelationCode } from '@/challenge/value-kind';
 
 export const newRule = (fieldId = 'rating'): Rule => {
-  const field = findField(fieldId);
-  const relation = field.relations[0];
-  return { field: field.id, relation, value: defaultValue(field, relation), silent: false };
+  const field = findField(fieldId) ?? fields[0];
+  const relation = relationsOf(field.holds)[0];
+  return { field: field.id, relation, value: startValue(field.holds, relation), silent: false };
 };
 
 export const newGroup = (): RuleGroup => ({ combinator: 'AND', children: [newRule()] });
@@ -16,16 +16,16 @@ export const newGroup = (): RuleGroup => ({ combinator: 'AND', children: [newRul
 /** Another field starts over with the value of its own, only the silent flag is kept. */
 export const setField = (rule: Rule, fieldId: string): Rule => ({ ...newRule(fieldId), silent: rule.silent });
 
-export const setRelation = (rule: Rule, relation: RelationCode): Rule => ({ ...rule, relation, value: defaultValue(findField(rule.field), relation) });
+/** Another relation starts over with a value that fits it. */
+export const setRelation = (rule: Rule, relation: RelationCode): Rule => {
+  const field = findField(rule.field);
+  return { ...rule, relation, value: field ? startValue(field.holds, relation) : rule.value };
+};
 
 export const setValue = (rule: Rule, value: RuleValue): Rule => ({ ...rule, value });
 
-/** Rounds the numbers of a range, which is only done once the input is left, as typing passes through values that are not allowed. */
-export const settleRange = (rule: Rule, range: unknown[]): Rule =>
-  setValue(
-    rule,
-    range.map(n => clampNumber(findField(rule.field), Number(n)))
-  );
+/** Makes the numbers of a rule valid ones, which is only done once the input is left, as typing passes through values that are not allowed. */
+export const settle = (rule: Rule): Rule => setValue(rule, settleNumbers(rule));
 
 export const setSilent = (rule: Rule, silent: boolean): Rule => ({ ...rule, silent });
 
@@ -40,50 +40,30 @@ export const replaceChild = (group: RuleGroup, index: number, next: RuleNode): R
   children: group.children.map((child, i) => (i === index ? next : child)),
 });
 
-const describeValue = (fieldId: string, value: RuleValue, t: Translate): string => {
-  const field = findField(fieldId);
-  const label = (v: unknown) => (field.values ? t(`values.${field.id}.${String(v)}`) : String(v));
-  return Array.isArray(value) ? value.map(label).join(field.input ? ', ' : ` ${t('rule.and')} `) : label(value);
-};
-
 /** A plain text outline of a rule tree, as bullet lines. A challenge is accepted if the outline holds. */
 export const describeRule = (node: RuleNode, t: Translate, depth = 0): string => {
   const indent = '  '.repeat(depth);
   if (!isRuleGroup(node)) {
-    const field = findField(node.field);
+    // What is not known has no name, so it is called what the rule calls it.
+    const field = findField(node.field) ? t(`fields.${node.field}`) : node.field;
+    const relation = isRelation(node.relation) ? t(`relations.${node.relation}`) : node.relation;
     const silent = node.silent ? ` (${t('describe.silent')})` : '';
-    return `${indent}• ${t(`fields.${field.id}`)} ${t(`relations.${node.relation}`)} ${describeValue(node.field, node.value, t)}${silent}`;
+    return `${indent}• ${field} ${relation} ${describeValue(node, t)}${silent}`;
   }
   const head = `${indent}${depth === 0 ? '' : '• '}${t(node.combinator === 'OR' ? 'describe.anyOf' : 'describe.allOf')}:`;
   return [head, ...node.children.map(child => describeRule(child, t, depth + 1))].join('\n');
 };
 
-export type RuleIssue = 'emptyGroup' | 'noChoice' | 'emptyValue' | 'rangeReversed' | 'belowMinimum' | 'notInteger' | 'implausible';
+/** Everything that can be wrong with a node of a rule tree. Each has a message `issues.<issue>`. */
+export const ruleIssues = ['emptyGroup', ...valueIssues] as const;
+export type RuleIssue = (typeof ruleIssues)[number];
 
 /** What is wrong with this node itself (not with its children). Such a rule is saved anyway, but can never match or never fail as intended. */
-export const ruleIssue = (rule: RuleNode): RuleIssue | undefined => {
-  if (isRuleGroup(rule)) {
-    return rule.children.length === 0 ? 'emptyGroup' : undefined;
+export const ruleIssue = (node: RuleNode): RuleIssue | undefined => {
+  if (isRuleGroup(node)) {
+    return node.children.length === 0 ? 'emptyGroup' : undefined;
   }
-
-  const field = findField(rule.field);
-  const value = rule.value;
-  if (field.input === 'checkbox') {
-    return Array.isArray(value) && value.length > 0 ? undefined : 'noChoice';
-  }
-  if (field.type === 'integer' && !field.input) {
-    const numbers = (Array.isArray(value) ? value : [value]).map(Number);
-    if (numbers.some(n => !Number.isInteger(n))) return 'notInteger';
-    if (field.min !== undefined && numbers.some(n => n < (field.min as number))) return 'belowMinimum';
-    if (field.plausible && numbers.some(n => n < (field.plausible as { min: number }).min || n > (field.plausible as { max: number }).max)) return 'implausible';
-  }
-  if (rule.relation === 'between' && Array.isArray(value)) {
-    return Number(value[0]) > Number(value[1]) ? 'rangeReversed' : undefined;
-  }
-  if (field.type === 'string' && typeof value === 'string') {
-    return value.split(';').some(part => part.trim() !== '') ? undefined : 'emptyValue';
-  }
-  return undefined;
+  return valueIssue(node);
 };
 
 export const countIssues = (node: RuleNode): number => (ruleIssue(node) ? 1 : 0) + (isRuleGroup(node) ? node.children.reduce((sum, child) => sum + countIssues(child), 0) : 0);
