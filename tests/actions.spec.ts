@@ -1,9 +1,8 @@
 import { Effect } from 'effect';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { acceptMatchingChallenge, declineUnmatchingChallenges } from '@/challenge/actions';
-import type { ChallengeInbox } from '@/challenge/inbox';
-import type { Lichess } from '@/challenge/lichess-api';
-import { newProfile, saveProfiles } from '@/challenge/profiles';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { acceptMatchingChallenge, declineUnmatchingChallenges, type ActionNeeds } from '@/challenge/actions';
+import { ProfileStore } from '@/challenge/profile-store';
+import { newProfile } from '@/challenge/profiles';
 import type { RuleNode } from '@/challenge/types';
 import { fakeInbox, fakeStorage, lichessLayer, makeChallenge } from './helpers';
 
@@ -19,17 +18,16 @@ const silentBelow: RuleNode = {
 
 const challenge = (id: string, rating: number) => makeChallenge({ id, challenger: { id, rating } });
 
+let store: ProfileStore['Service'];
 const withRules = async (ruleTree: RuleNode) => {
-  const storage = fakeStorage();
-  vi.stubGlobal('chrome', { storage: { sync: storage } });
-  await Effect.runPromise(saveProfiles(storage, { activeId: 'p', profiles: [{ ...newProfile('P', ruleTree), id: 'p' }] }));
+  store = ProfileStore.make(fakeStorage());
+  await Effect.runPromise(store.save({ activeId: 'p', profiles: [{ ...newProfile('P', ruleTree), id: 'p' }] }));
 };
 
-const runWith = <A>(effect: Effect.Effect<A, Error, Lichess | ChallengeInbox>, inbox: ReturnType<typeof fakeInbox>) =>
-  Effect.runPromise(effect.pipe(Effect.provide(inbox.layer), Effect.provide(lichessLayer())));
+const runWith = <A>(effect: Effect.Effect<A, Error, ActionNeeds>, inbox: ReturnType<typeof fakeInbox>) =>
+  Effect.runPromise(effect.pipe(Effect.provide(inbox.layer), Effect.provide(lichessLayer()), Effect.provide(ProfileStore.layer(store))));
 
 beforeEach(() => withRules(ratingAtLeast(2000)));
-afterEach(() => vi.unstubAllGlobals());
 
 describe('acceptMatchingChallenge', () => {
   it('should accept the matching challenge', async () => {

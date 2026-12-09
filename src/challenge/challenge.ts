@@ -1,8 +1,11 @@
-import { Effect, ManagedRuntime } from 'effect';
+import { Effect, Layer, ManagedRuntime } from 'effect';
 import { createApp } from 'vue';
 import App from './App.vue';
 import { i18n } from '@/i18n';
+import type { ActionNeeds } from '@/challenge/actions';
+import { ChallengeInbox } from '@/challenge/inbox';
 import { Lichess } from '@/challenge/lichess-api';
+import { ProfileStore } from '@/challenge/profile-store';
 import { keepAttached, waitFor } from '@/challenge/mount';
 
 const CHALLENGES_CONTAINER_ID = 'challenge-app';
@@ -12,8 +15,6 @@ const CHALLENGE_MENU_TOGGLE_ID = 'challenge-toggle';
 const PAGE_LOAD_TIMEOUT_MS = 30_000;
 const RENDER_TIMEOUT_MS = 3_000;
 const RENDER_ATTEMPTS = 5;
-
-const runtime = ManagedRuntime.make(Lichess.layerFetch(location.origin));
 
 const isRendered = (container: HTMLElement | null) => (container?.className.includes('rendered') ? container : null);
 const findRenderedContainer = () => isRendered(document.getElementById(CHALLENGES_CONTAINER_ID));
@@ -31,7 +32,10 @@ const mountApp = Effect.gen(function* () {
 
   const root = document.createElement('div');
   container.prepend(root);
-  createApp(App, { container, runEffect: <A>(effect: Effect.Effect<A, Error, Lichess>) => runtime.runPromise(effect) })
+  // The inbox is the challenge menu the panel sits in.
+  const store = ProfileStore.chrome();
+  const runtime = ManagedRuntime.make(Layer.merge(ChallengeInbox.layerPage(container).pipe(Layer.provideMerge(Lichess.layerFetch(location.origin))), ProfileStore.layer(store)));
+  createApp(App, { store, runEffect: <A>(effect: Effect.Effect<A, Error, ActionNeeds>) => runtime.runPromise(effect) })
     .use(i18n)
     .mount(root);
   keepAttached(root, findRenderedContainer);

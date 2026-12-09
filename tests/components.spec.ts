@@ -1,11 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ChallengeApp from '@/challenge/App.vue';
 import OptionsApp from '@/options/App.vue';
 import { i18n } from '@/i18n';
-import { exportProfiles, INDEX_KEY, loadProfiles, newProfile, saveProfiles } from '@/challenge/profiles';
-import type { Lichess } from '@/challenge/lichess-api';
+import { exportProfiles } from '@/challenge/profile-format';
+import { ProfileStore } from '@/challenge/profile-store';
+import { newProfile } from '@/challenge/profiles';
+import type { ActionNeeds } from '@/challenge/actions';
+import { ChallengeInbox } from '@/challenge/inbox';
 import type { RuleGroup } from '@/challenge/types';
 import { checkTeam } from '@/options/lichess';
 import { fakeStorage, lichessLayer } from './helpers';
@@ -14,12 +17,13 @@ const rating = (relation: string, value: number): RuleGroup => ({ combinator: 'A
 
 vi.mock('@/options/lichess', () => ({ checkTeam: vi.fn() }));
 
+// The storage is shared, each page has a store of its own. `store` is the one of the page that is mounted.
 let storage: ReturnType<typeof fakeStorage>;
+let store: ProfileStore['Service'];
 beforeEach(() => {
   storage = fakeStorage();
-  vi.stubGlobal('chrome', { storage: { sync: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } });
+  store = ProfileStore.make(storage);
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe('challenge panel', () => {
   const challengeHtml = (id: string) =>
@@ -27,13 +31,15 @@ describe('challenge panel', () => {
 
   const mountPanel = () => {
     document.body.innerHTML = `<div id="root"><div class="challenges">${challengeHtml('abc')}</div></div>`;
-    const layer = lichessLayer({
+    const lichess = lichessLayer({
       incomingChallenges: Effect.succeed([
         { id: 'abc', challenger: { id: 'bob', rating: 1800 }, rated: true, variant: { key: 'standard' }, timeControl: { type: 'clock' }, color: 'random' },
       ]),
     });
-    const runEffect = <A>(effect: Effect.Effect<A, Error, Lichess>) => Effect.runPromise(effect.pipe(Effect.provide(layer)));
-    return mount(ChallengeApp, { props: { container: document.getElementById('root') as HTMLElement, runEffect }, global: { plugins: [i18n] } });
+    const inbox = ChallengeInbox.layerPage(document.getElementById('root') as HTMLElement).pipe(Layer.provideMerge(lichess));
+    const layer = Layer.merge(inbox, ProfileStore.layer(store));
+    const runEffect = <A>(effect: Effect.Effect<A, Error, ActionNeeds>) => Effect.runPromise(effect.pipe(Effect.provide(layer)));
+    return mount(ChallengeApp, { props: { runEffect, store }, global: { plugins: [i18n] } });
   };
 
   it('should hide the profile selector with a single profile', async () => {
@@ -44,7 +50,7 @@ describe('challenge panel', () => {
 
   it('should switch the active profile with the selector', async () => {
     const [a, b] = [newProfile('Strong', rating('greater', 2000)), newProfile('Everyone')];
-    await Effect.runPromise(saveProfiles(storage, { activeId: a.id, profiles: [a, b] }));
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: a.id, profiles: [a, b] }));
     const wrapper = mountPanel();
     await flushPromises();
 
@@ -52,7 +58,7 @@ describe('challenge panel', () => {
     await wrapper.find('select').setValue(b.id);
     await flushPromises();
 
-    expect((await Effect.runPromise(loadProfiles(storage))).activeId).toBe(b.id);
+    expect((await Effect.runPromise(ProfileStore.make(storage).load)).activeId).toBe(b.id);
   });
 
   it('should accept the matching challenge and report it', async () => {
@@ -69,7 +75,7 @@ describe('challenge panel', () => {
 
   it('should report when nothing matches', async () => {
     const [a] = [newProfile('Strong', rating('greater', 2500))];
-    await Effect.runPromise(saveProfiles(storage, { activeId: a.id, profiles: [a] }));
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: a.id, profiles: [a] }));
     const wrapper = mountPanel();
 
     await wrapper.findAll('button')[0].trigger('click');
@@ -81,7 +87,7 @@ describe('challenge panel', () => {
 
   it('should only decline all after a confirmation', async () => {
     const [a] = [newProfile('Strong', rating('greater', 2500))];
-    await Effect.runPromise(saveProfiles(storage, { activeId: a.id, profiles: [a] }));
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: a.id, profiles: [a] }));
     const declined = vi.fn();
     const wrapper = mountPanel();
     document.querySelector('.decline')?.addEventListener('click', declined);
@@ -101,7 +107,7 @@ describe('challenge panel', () => {
 
 describe('options page', () => {
   it('should add a profile, rename it and save everything', async () => {
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
 
     const buttons = (label: string) => wrapper.findAll('button').find(b => b.text() === label)!;
@@ -110,31 +116,31 @@ describe('options page', () => {
     await buttons('Save').trigger('click');
     await flushPromises();
 
-    const state = await Effect.runPromise(loadProfiles(storage));
+    const state = await Effect.runPromise(ProfileStore.make(storage).load);
     expect(state.profiles.map(p => p.name)).toEqual(['Default', 'Bullet']);
     expect(wrapper.find('.saved').exists()).toBe(true);
   });
 
   it('should not revert a profile switched on lichess in the meantime', async () => {
     const [a, b] = [newProfile('A'), newProfile('B')];
-    await Effect.runPromise(saveProfiles(storage, { activeId: a.id, profiles: [a, b] }));
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: a.id, profiles: [a, b] }));
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
 
-    storage.data[INDEX_KEY] = { version: 2, activeId: b.id, ids: [a.id, b.id] };
+    await Effect.runPromise(ProfileStore.make(storage).setActive(b.id));
     await wrapper
       .findAll('button')
       .find(button => button.text() === 'Save')!
       .trigger('click');
     await flushPromises();
 
-    expect((await Effect.runPromise(loadProfiles(storage))).activeId).toBe(b.id);
+    expect((await Effect.runPromise(ProfileStore.make(storage).load)).activeId).toBe(b.id);
   });
 
   it('should warn about rules that cannot work, but still save them', async () => {
     const empty = newProfile('Empty', { ...rating('greater', 0), children: [] });
-    await Effect.runPromise(saveProfiles(storage, { activeId: empty.id, profiles: [empty] }));
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: empty.id, profiles: [empty] }));
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
 
     expect(wrapper.find('.group .warning').text()).toContain('no rules');
@@ -144,11 +150,11 @@ describe('options page', () => {
       .find(button => button.text() === 'Save')!
       .trigger('click');
     await flushPromises();
-    expect((await Effect.runPromise(loadProfiles(storage))).profiles[0].ruleTree).toMatchObject({ children: [] });
+    expect((await Effect.runPromise(ProfileStore.make(storage).load)).profiles[0].ruleTree).toMatchObject({ children: [] });
   });
 
   it('should import profiles from a file and only store them on save', async () => {
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
     const upload = async (text: string) => {
       const input = wrapper.find('input[type=file]');
@@ -162,18 +168,18 @@ describe('options page', () => {
 
     await upload(exportProfiles([newProfile('Imported', rating('greater', 1900))]));
     expect(wrapper.find('.import-message').text()).toContain('Imported 1 profile');
-    expect((await Effect.runPromise(loadProfiles(storage))).profiles.map(p => p.name)).not.toContain('Imported');
+    expect((await Effect.runPromise(ProfileStore.make(storage).load)).profiles.map(p => p.name)).not.toContain('Imported');
 
     await wrapper
       .findAll('button')
       .find(button => button.text() === 'Save')!
       .trigger('click');
     await flushPromises();
-    expect((await Effect.runPromise(loadProfiles(storage))).profiles.map(p => p.name)).toEqual(['Default', 'Imported']);
+    expect((await Effect.runPromise(ProfileStore.make(storage).load)).profiles.map(p => p.name)).toEqual(['Default', 'Imported']);
   });
 
   it('should mark unsaved changes until they are saved', async () => {
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
     expect(wrapper.find('.status.dirty').exists()).toBe(false);
 
@@ -190,8 +196,8 @@ describe('options page', () => {
 
   it('should show a badge for the active profile and a button for the others', async () => {
     const [a, b] = [newProfile('A'), newProfile('B')];
-    await Effect.runPromise(saveProfiles(storage, { activeId: a.id, profiles: [a, b] }));
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: a.id, profiles: [a, b] }));
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
 
     expect(wrapper.find('.badge').exists()).toBe(true);
@@ -206,14 +212,14 @@ describe('options page', () => {
   });
 
   it('should preview the rules of the selected profile in words', async () => {
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
 
     expect(wrapper.find('.preview pre').text()).toBe('All of:\n  • Rating greater 100');
   });
 
   it('should label the icon buttons for screen readers', async () => {
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
 
     expect(wrapper.find('button[aria-label="Delete"]').exists()).toBe(true);
@@ -225,8 +231,8 @@ describe('team check in the options page', () => {
 
   const mountWithTeam = async (value: string, lookup: typeof checkTeam) => {
     vi.mocked(checkTeam).mockImplementation(lookup);
-    await Effect.runPromise(saveProfiles(storage, { activeId: 'p', profiles: [{ id: 'p', name: 'P', ruleTree: teamRule(value) }] }));
-    const wrapper = mount(OptionsApp, { global: { plugins: [i18n] } });
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: 'p', profiles: [{ id: 'p', name: 'P', ruleTree: teamRule(value) }] }));
+    const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });
     await flushPromises();
     vi.advanceTimersByTime(700);
     await flushPromises();

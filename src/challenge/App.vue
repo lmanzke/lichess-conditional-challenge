@@ -18,31 +18,28 @@
 </template>
 
 <script setup lang="ts">
-import { Effect } from 'effect';
+import type { Effect } from 'effect';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { Lichess } from '@/challenge/lichess-api';
-import { ChallengeInbox } from '@/challenge/inbox';
-import { acceptMatchingChallenge, declineUnmatchingChallenges, logInfo, NoMatchingChallenge, type ActionResult } from '@/challenge/actions';
+import { acceptMatchingChallenge, declineUnmatchingChallenges, logInfo, NoMatchingChallenge, type ActionNeeds, type ActionResult } from '@/challenge/actions';
+import type { ProfileStore } from '@/challenge/profile-store';
 import { getActiveProfile } from '@/challenge/profiles';
 import { useProfiles } from '@/challenge/useProfiles';
 import { describeRule } from '@/challenge/rule-tree';
 
+// Whoever mounts the panel decides what the actions work with. The profile selector uses the same store as they do.
 const props = defineProps<{
-  container: HTMLElement;
-  runEffect: <A>(effect: Effect.Effect<A, Error, Lichess>) => Promise<A>;
+  runEffect: <A>(effect: Effect.Effect<A, Error, ActionNeeds>) => Promise<A>;
+  store: ProfileStore['Service'];
 }>();
 
 const { t } = useI18n();
 const devMode = import.meta.env.DEV;
-const { state, select } = useProfiles();
+const { state, select } = useProfiles(props.store);
 
 const busy = ref(false);
 const status = ref<{ text: string; error: boolean }>();
 let clearStatus: ReturnType<typeof setTimeout> | undefined;
-
-// The inbox is the challenge menu this component sits in.
-const inbox = () => ChallengeInbox.layerPage(props.container);
 
 const show = (text: string, error = false) => {
   status.value = { text, error };
@@ -58,10 +55,10 @@ const describeError = (error: unknown) => {
   return t('challenge.failed', { reason: error instanceof Error ? error.message : String(error) });
 };
 
-const run = async (effect: Effect.Effect<ActionResult, Error, Lichess | ChallengeInbox>) => {
+const run = async (effect: Effect.Effect<ActionResult, Error, ActionNeeds>) => {
   busy.value = true;
   try {
-    show(describeResult(await props.runEffect(effect.pipe(Effect.provide(inbox())))));
+    show(describeResult(await props.runEffect(effect)));
   } catch (error) {
     show(describeError(error), !(error instanceof NoMatchingChallenge));
   } finally {
@@ -74,7 +71,7 @@ const declineAll = () => {
   if (confirm(t('challenge.confirmDecline'))) void run(declineUnmatchingChallenges);
 };
 
-const logInfoClicked = () => void props.runEffect(logInfo.pipe(Effect.provide(inbox()))).then(console.log, console.error);
+const logInfoClicked = () => void props.runEffect(logInfo).then(console.log, console.error);
 </script>
 
 <style>

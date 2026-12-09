@@ -1,11 +1,10 @@
 import { Effect } from 'effect';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { chromeProfileStore } from '@/challenge/profile-store';
+import type { ProfileStore } from '@/challenge/profile-store';
 import type { ProfileState } from '@/challenge/profiles';
 
-/** The profiles in sync storage, kept up to date when they change in another tab or on the options page. */
-export const useProfiles = () => {
-  const store = chromeProfileStore();
+/** The profiles of the store, kept up to date when they change in another tab or on the options page. */
+export const useProfiles = (store: ProfileStore['Service']) => {
   const state = ref<ProfileState>();
   let unsubscribe: (() => void) | undefined;
 
