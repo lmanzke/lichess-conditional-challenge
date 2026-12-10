@@ -93,6 +93,10 @@ _Avoid_: Soft fail, ignored challenge
 What is done with a Challenge after judging it: accept it (Match), decline it (Failure), or leave it alone (Silent failure).
 _Avoid_: Decision, result
 
+**Preview**:
+What the Verdicts would be for every Challenge in the Inbox, each with the Rule that decided it, shown without accepting or declining anything.
+_Avoid_: Dry run, simulation
+
 **Decline reason**:
 The reason lichess is given when a Challenge is declined.
 

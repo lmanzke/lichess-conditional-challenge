@@ -40,6 +40,7 @@ describe('messages', () => {
   const needed = [
     ...fields.flatMap(({ id, holds }) => [`fields.${id}`, ...relationsOf(holds).map(relation => `relations.${relation}`), ...valueKeys(id, holds)]),
     ...ruleIssues.map(issue => `issues.${issue}`),
+    ...['preview', 'previewNone', 'previewMatch', 'previewDeclined', 'previewSkipped', 'previewSummary'].map(key => `challenge.${key}`),
   ];
 
   it.each([
