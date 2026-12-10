@@ -19,7 +19,8 @@ export enum DeclineReason {
 export type RuleValue = string | number | boolean | string[] | number[];
 
 export type SatisfiedSpecResult = { isSatisfied: true };
-export type UnsatisfiedSpecResult = { isSatisfied: false; silent: boolean; reason: DeclineReason };
+/** `rule` is the Rule that decided the failure. An empty OR has none, as it fails without looking at any Rule. */
+export type UnsatisfiedSpecResult = { isSatisfied: false; silent: boolean; reason: DeclineReason; rule?: Rule };
 export type SpecResult = SatisfiedSpecResult | UnsatisfiedSpecResult;
 
 export type Spec = (challenge: Challenge) => Effect.Effect<SpecResult, Error, Lichess>;
