@@ -29,7 +29,7 @@ const ruleSpec = (rule: Rule): Spec => {
     return () => Effect.succeed({ isSatisfied: false, silent: rule.silent, reason: DeclineReason.RULE_FAILED });
   }
   const holds = comparison(rule);
-  const reason = field.declineReason?.(readValue(rule)) ?? DeclineReason.RULE_FAILED;
+  const reason = field.declineReason?.(readValue(rule), rule.relation) ?? DeclineReason.RULE_FAILED;
 
   return challenge => Effect.map(field.test(challenge, holds), satisfied => (satisfied ? { isSatisfied: true } : { isSatisfied: false, silent: rule.silent, reason }));
 };

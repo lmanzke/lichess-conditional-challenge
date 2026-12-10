@@ -13,7 +13,7 @@ export interface FieldDefinition {
   /** Whether `holds` is true for the value of this field in the challenge (for any of them, if there are several). May ask lichess. */
   readonly test: (challenge: Challenge, holds: Predicate.Predicate<Candidate>) => Effect.Effect<boolean, Error, Lichess>;
   /** What lichess is told when a challenge is declined because of this field, if there is a reason that fits better than none. */
-  readonly declineReason?: (value: Value) => DeclineReason;
+  readonly declineReason?: (value: Value, relation: string) => DeclineReason;
 }
 
 /** Lichess ratings are not found outside of this range in practice. */
@@ -46,6 +46,13 @@ const encounters =
   (select: (count: EncounterCount) => number): FieldDefinition['test'] =>
   (challenge, holds) =>
     getNumEncounters(challenge).pipe(Effect.map(count => holds(select(count))));
+
+/** Whatever is wrong with the time control of a challenge, unless the rule says which way: then it is too fast or too slow. */
+const timeReason = (_value: Value, relation: string): DeclineReason => {
+  if (relation === 'greater' || relation === 'greater_or_equal') return DeclineReason.TOO_LITTLE_TIME;
+  if (relation === 'less' || relation === 'less_or_equal') return DeclineReason.TOO_MUCH_TIME;
+  return DeclineReason.BAD_TIME;
+};
 
 export const fields: ReadonlyArray<FieldDefinition> = [
   {
@@ -80,9 +87,14 @@ export const fields: ReadonlyArray<FieldDefinition> = [
       return value.value.length === 1 && value.value[0] === 'standard' ? DeclineReason.NO_VARIANTS : DeclineReason.NOT_THIS_VARIANT;
     },
   },
-  { id: 'timecontrolType', holds: choices('clock', 'correspondence', 'unlimited'), test: own(challenge => challenge.timeControl.type) },
-  { id: 'limitSeconds', holds: count, test: own(challenge => challenge.timeControl.limit || 0) },
-  { id: 'incrementSeconds', holds: count, test: own(challenge => challenge.timeControl.increment || 0) },
+  {
+    id: 'timecontrolType',
+    holds: choices('clock', 'correspondence', 'unlimited'),
+    test: own(challenge => challenge.timeControl.type),
+    declineReason: () => DeclineReason.BAD_TIME,
+  },
+  { id: 'limitSeconds', holds: count, test: own(challenge => challenge.timeControl.limit || 0), declineReason: timeReason },
+  { id: 'incrementSeconds', holds: count, test: own(challenge => challenge.timeControl.increment || 0), declineReason: () => DeclineReason.BAD_TIME },
   { id: 'challengeColor', holds: choices('black', 'white', 'random'), test: own(challenge => challenge.color) },
 ];
 
