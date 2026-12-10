@@ -90,6 +90,28 @@ describe('convertRule', () => {
     });
   });
 
+  it.each([
+    ['greater', DeclineReason.TOO_LITTLE_TIME],
+    ['greater_or_equal', DeclineReason.TOO_LITTLE_TIME],
+    ['less', DeclineReason.TOO_MUCH_TIME],
+    ['less_or_equal', DeclineReason.TOO_MUCH_TIME],
+    ['equal', DeclineReason.BAD_TIME],
+    ['between', DeclineReason.BAD_TIME],
+  ])('should decline a time limit rule with relation %s as %s', async (relation, reason) => {
+    // The challenge has 300 seconds, so only a minimum above and a maximum below are failed.
+    const value = { between: [1000, 2000], less: 100, less_or_equal: 100 }[relation] ?? 1000;
+    const result = await runSpec(convertRule(rule({ field: 'limitSeconds', relation, value })), makeChallenge());
+    expect(result).toMatchObject({ isSatisfied: false, reason });
+  });
+
+  it('should decline the increment and the type of the time control as a bad time control', async () => {
+    const increment = rule({ field: 'incrementSeconds', relation: 'greater', value: 100 });
+    const type = rule({ field: 'timecontrolType', relation: 'in', value: ['correspondence'] });
+
+    expect(await runSpec(convertRule(increment), makeChallenge())).toMatchObject({ reason: DeclineReason.BAD_TIME });
+    expect(await runSpec(convertRule(type), makeChallenge())).toMatchObject({ reason: DeclineReason.BAD_TIME });
+  });
+
   it('should parse string values of numeric rules', async () => {
     const result = await runSpec(convertRule(rule({ field: 'rating', relation: 'between', value: ['1500', '1700'] })), makeChallenge());
     expect(result).toEqual({ isSatisfied: true });
