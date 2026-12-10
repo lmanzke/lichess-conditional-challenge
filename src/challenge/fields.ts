@@ -1,5 +1,6 @@
 import { Effect, type Predicate } from 'effect';
 import { Lichess } from '@/challenge/lichess-api';
+import { speedOf, speeds } from '@/challenge/speed';
 import { DeclineReason, type Challenge, type EncounterCount, type Matchup } from '@/challenge/types';
 import type { Candidate, Holds, Value } from '@/challenge/value-kind';
 
@@ -34,6 +35,7 @@ const getNumEncounters = (challenge: Challenge) =>
 const count: Holds = { kind: 'number', min: 0 };
 const flag: Holds = { kind: 'flag' };
 const text: Holds = { kind: 'text' };
+const titles = ['GM', 'WGM', 'IM', 'WIM', 'FM', 'WFM', 'CM', 'WCM', 'NM', 'WNM', 'LM', 'BOT'];
 const choices = (...keys: string[]): Holds => ({ kind: 'choices', choices: keys });
 
 /** A field with a single value that is known from the challenge itself. */
@@ -75,6 +77,15 @@ export const fields: ReadonlyArray<FieldDefinition> = [
     test: own(challenge => challenge.rated),
     declineReason: value => (value.kind === 'flag' && value.value ? DeclineReason.ONLY_RATED : DeclineReason.ONLY_UNRATED),
   },
+  {
+    id: 'bot',
+    holds: flag,
+    // Assumption: lichess marks bot accounts with the title BOT.
+    test: own(challenge => challenge.challenger.title === 'BOT'),
+    declineReason: value => (value.kind === 'flag' && value.value ? DeclineReason.ONLY_BOTS : DeclineReason.NO_BOTS),
+  },
+  // Someone without a title is none of these, so `not in` holds for them.
+  { id: 'title', holds: choices(...titles), test: own(challenge => challenge.challenger.title ?? '') },
   { id: 'provisional', holds: flag, test: own(challenge => challenge.challenger.provisional ?? false) },
   {
     id: 'variant',
@@ -87,6 +98,7 @@ export const fields: ReadonlyArray<FieldDefinition> = [
       return value.value.length === 1 && value.value[0] === 'standard' ? DeclineReason.NO_VARIANTS : DeclineReason.NOT_THIS_VARIANT;
     },
   },
+  { id: 'speed', holds: choices(...speeds), test: own(speedOf), declineReason: () => DeclineReason.BAD_TIME },
   {
     id: 'timecontrolType',
     holds: choices('clock', 'correspondence', 'unlimited'),

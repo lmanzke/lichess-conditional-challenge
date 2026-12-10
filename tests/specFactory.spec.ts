@@ -112,6 +112,43 @@ describe('convertRule', () => {
     expect(await runSpec(convertRule(type), makeChallenge())).toMatchObject({ reason: DeclineReason.BAD_TIME });
   });
 
+  it('should match bots by their title and decline with the reason of the flag', async () => {
+    const bot = makeChallenge({ challenger: { rating: 2000, id: 'b', title: 'BOT' } });
+    const human = makeChallenge({ challenger: { rating: 2000, id: 'h', title: 'GM' } });
+    const untitled = makeChallenge();
+    const onlyBots = convertRule(rule({ field: 'bot', value: 1 }));
+    const noBots = convertRule(rule({ field: 'bot', value: 0 }));
+
+    expect(await runSpec(onlyBots, bot)).toEqual({ isSatisfied: true });
+    expect(await runSpec(noBots, human)).toEqual({ isSatisfied: true });
+    expect(await runSpec(noBots, untitled)).toEqual({ isSatisfied: true });
+    expect(await runSpec(onlyBots, human)).toMatchObject({ isSatisfied: false, reason: DeclineReason.ONLY_BOTS });
+    expect(await runSpec(onlyBots, untitled)).toMatchObject({ isSatisfied: false, reason: DeclineReason.ONLY_BOTS });
+    expect(await runSpec(noBots, bot)).toMatchObject({ isSatisfied: false, reason: DeclineReason.NO_BOTS });
+  });
+
+  it('should match the title of the challenger, someone without one being none of them', async () => {
+    const master = makeChallenge({ challenger: { rating: 2500, id: 'm', title: 'IM' } });
+    const untitled = makeChallenge();
+    const in_ = convertRule(rule({ field: 'title', relation: 'in', value: ['GM', 'IM'] }));
+    const notIn = convertRule(rule({ field: 'title', relation: 'not_in', value: ['GM', 'IM'] }));
+
+    expect(await runSpec(in_, master)).toEqual({ isSatisfied: true });
+    expect(await runSpec(in_, untitled)).toMatchObject({ isSatisfied: false });
+    expect(await runSpec(notIn, untitled)).toEqual({ isSatisfied: true });
+    expect(await runSpec(notIn, master)).toMatchObject({ isSatisfied: false });
+  });
+
+  it('should match the speed of the time control and decline other ones as a bad time control', async () => {
+    const blitz = makeChallenge();
+    const bullet = makeChallenge({ timeControl: { type: 'clock', limit: 60, increment: 0 } });
+    const onlyBlitz = convertRule(rule({ field: 'speed', relation: 'in', value: ['blitz'] }));
+
+    expect(await runSpec(onlyBlitz, blitz)).toEqual({ isSatisfied: true });
+    expect(await runSpec(onlyBlitz, bullet)).toMatchObject({ isSatisfied: false, reason: DeclineReason.BAD_TIME });
+    expect(await runSpec(convertRule(rule({ field: 'speed', relation: 'in', value: ['rapid'] })), makeChallenge({ speed: 'rapid' }))).toEqual({ isSatisfied: true });
+  });
+
   it('should parse string values of numeric rules', async () => {
     const result = await runSpec(convertRule(rule({ field: 'rating', relation: 'between', value: ['1500', '1700'] })), makeChallenge());
     expect(result).toEqual({ isSatisfied: true });
