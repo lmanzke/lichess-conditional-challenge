@@ -79,6 +79,39 @@ describe('ChallengeInbox.layerPage', () => {
   });
 });
 
+describe('declining with a reason the select spells differently', () => {
+  const pageWith = (options: string) => {
+    document.body.innerHTML = `<div id="root"><div class="challenges"><div class="challenge">
+      <a class="user-link" href="/@/Bob"></a><form action="/challenge/abc/accept"></form>
+      <button class="accept"></button><button class="decline"></button><select class="decline-reason">${options}</select></div></div></div>`;
+    return document.getElementById('root') as HTMLElement;
+  };
+
+  it('should pick the option whose value matches ignoring case', async () => {
+    const { inbox } = await load(pageWith('<option value="generic"></option><option value="tooFast"></option>'), [remote('abc')]);
+    const select = document.querySelector('.decline-reason') as HTMLSelectElement;
+    const changed = vi.fn(() => select.value);
+    select.addEventListener('change', changed);
+
+    await Effect.runPromise(inbox.decline('abc', DeclineReason.TOO_LITTLE_TIME));
+
+    expect(changed).toHaveReturnedWith('tooFast');
+  });
+
+  it('should click the plain decline button if no option matches', async () => {
+    const { inbox } = await load(pageWith('<option value="generic"></option>'), [remote('abc')]);
+    const select = document.querySelector('.decline-reason') as HTMLSelectElement;
+    const [changed, declined] = [vi.fn(), vi.fn()];
+    select.addEventListener('change', changed);
+    document.querySelector('.decline')?.addEventListener('click', declined);
+
+    await Effect.runPromise(inbox.decline('abc', DeclineReason.NO_BOTS));
+
+    expect(changed).not.toHaveBeenCalled();
+    expect(declined).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('acting on a challenge that is not in the menu', () => {
   it('should fail', async () => {
     document.body.innerHTML = `<div id="root"><div class="challenges">${challengeHtml('abc', 'Bob')}</div></div>`;
