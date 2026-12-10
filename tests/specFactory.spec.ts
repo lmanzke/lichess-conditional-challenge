@@ -20,7 +20,7 @@ describe('team rules', () => {
 
   it('should fail for teams that do not match', async () => {
     const result = await runSpec(convertRule(rule({ field: 'team-name', relation: 'in', value: 'team2' })), makeChallenge(), { teamsOf: () => Effect.succeed([team('team1')]) });
-    expect(result).toEqual({ isSatisfied: false, silent: false, reason: DeclineReason.RULE_FAILED });
+    expect(result).toMatchObject({ isSatisfied: false, silent: false, reason: DeclineReason.RULE_FAILED });
   });
 });
 
@@ -29,14 +29,14 @@ describe('rules that name what is not known', () => {
     const teamsOf = vi.fn(() => Effect.succeed([team('team1')]));
     const result = await runSpec(convertRule(rule({ field: 'nonsense', relation: 'in', value: 'team1', silent: true })), makeChallenge(), { teamsOf });
 
-    expect(result).toEqual({ isSatisfied: false, silent: true, reason: DeclineReason.RULE_FAILED });
+    expect(result).toMatchObject({ isSatisfied: false, silent: true, reason: DeclineReason.RULE_FAILED });
     expect(teamsOf).not.toHaveBeenCalled();
   });
 
   it('should never match for a relation that is not known, not even as an equal', async () => {
     const result = await runSpec(convertRule(rule({ field: 'rating', relation: 'nonsense', value: 1600 })), makeChallenge());
 
-    expect(result).toEqual({ isSatisfied: false, silent: false, reason: DeclineReason.RULE_FAILED });
+    expect(result).toMatchObject({ isSatisfied: false, silent: false, reason: DeclineReason.RULE_FAILED });
   });
 });
 
@@ -47,7 +47,7 @@ describe('encounter rules', () => {
     const encounters = (relation: string) => convertRule(rule({ field: 'encounters', relation, value: 3 }));
 
     await expect(runSpec(encounters('greater'), makeChallenge({ username: 'other' }), overrides)).resolves.toEqual({ isSatisfied: true });
-    await expect(runSpec(encounters('less'), makeChallenge({ username: 'other' }), overrides)).resolves.toEqual({
+    await expect(runSpec(encounters('less'), makeChallenge({ username: 'other' }), overrides)).resolves.toMatchObject({
       isSatisfied: false,
       silent: false,
       reason: DeclineReason.RULE_FAILED,
@@ -65,7 +65,7 @@ describe('encounter rules', () => {
 describe('convertRule', () => {
   it('should decline rated rules with the matching reason and keep the silent flag', async () => {
     const result = await runSpec(convertRule(rule({ field: 'rated', value: 1, silent: true })), makeChallenge({ rated: false }));
-    expect(result).toEqual({ isSatisfied: false, silent: true, reason: DeclineReason.ONLY_RATED });
+    expect(result).toMatchObject({ isSatisfied: false, silent: true, reason: DeclineReason.ONLY_RATED });
   });
 
   it('should match challengers by their provisional rating, a missing flag meaning established', async () => {
@@ -162,5 +162,45 @@ describe('convertRule', () => {
   it('should combine AND groups, failing with the first unsatisfied rule', async () => {
     const both = group('AND', [rule({ relation: 'greater', value: '1000' }), rule({ relation: 'less', value: '1000' }), rule({ field: 'team-name', value: 'x' })]);
     await expect(runSpec(convertRule(both), makeChallenge())).resolves.toMatchObject({ isSatisfied: false });
+  });
+});
+
+describe('the rule that decided a failure', () => {
+  const [passing, tooLow, tooHigh] = [
+    rule({ relation: 'greater', value: 1000 }),
+    rule({ relation: 'greater', value: 1700, silent: true }),
+    rule({ relation: 'less', value: 1000 }),
+  ];
+
+  it('should be the rule that failed', async () => {
+    expect(await runSpec(convertRule(tooHigh), makeChallenge())).toMatchObject({ rule: tooHigh });
+  });
+
+  it('should be the first failing rule of an AND', async () => {
+    const result = await runSpec(convertRule(group('AND', [passing, tooLow, tooHigh])), makeChallenge());
+    expect(result).toMatchObject({ isSatisfied: false, silent: true, rule: tooLow });
+  });
+
+  it('should be the last rule of an OR, which is as silent as it is', async () => {
+    const result = await runSpec(convertRule(group('OR', [tooHigh, tooLow])), makeChallenge());
+    expect(result).toMatchObject({ isSatisfied: false, silent: true, rule: tooLow });
+  });
+
+  it('should be found in a nested group', async () => {
+    const result = await runSpec(convertRule(group('AND', [passing, group('OR', [tooHigh, tooHigh])])), makeChallenge());
+    expect(result).toMatchObject({ rule: tooHigh });
+  });
+
+  it('should be the rule with a field or relation that is not known', async () => {
+    const unknownField = rule({ field: 'nonsense' });
+    const unknownRelation = rule({ relation: 'roughly' });
+
+    expect(await runSpec(convertRule(unknownField), makeChallenge())).toMatchObject({ rule: unknownField });
+    expect(await runSpec(convertRule(unknownRelation), makeChallenge())).toMatchObject({ rule: unknownRelation });
+  });
+
+  it('should be none for an empty OR', async () => {
+    const result = await runSpec(convertRule(group('OR', [])), makeChallenge());
+    expect(result).toEqual({ isSatisfied: false, silent: false, reason: DeclineReason.RULE_FAILED });
   });
 });

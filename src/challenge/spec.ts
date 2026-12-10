@@ -26,12 +26,12 @@ const ruleSpec = (rule: Rule): Spec => {
   const field = findField(rule.field);
   if (!field) {
     // Nothing is known about such a challenge, so nothing is asked either.
-    return () => Effect.succeed({ isSatisfied: false, silent: rule.silent, reason: DeclineReason.RULE_FAILED });
+    return () => Effect.succeed({ isSatisfied: false, silent: rule.silent, reason: DeclineReason.RULE_FAILED, rule });
   }
   const holds = comparison(rule);
   const reason = field.declineReason?.(readValue(rule), rule.relation) ?? DeclineReason.RULE_FAILED;
 
-  return challenge => Effect.map(field.test(challenge, holds), satisfied => (satisfied ? { isSatisfied: true } : { isSatisfied: false, silent: rule.silent, reason }));
+  return challenge => Effect.map(field.test(challenge, holds), satisfied => (satisfied ? { isSatisfied: true } : { isSatisfied: false, silent: rule.silent, reason, rule }));
 };
 
 export const convertRule = (node: RuleNode): Spec => (isRuleGroup(node) ? combineSpecs(node.combinator, node.children.map(convertRule)) : ruleSpec(node));
