@@ -61,12 +61,15 @@ export class ChallengeInbox extends Context.Service<
           decline: (id, reason) =>
             Effect.flatMap(controlsOf(id), ({ decline, reason: select }) =>
               Effect.sync(() => {
-                if (reason === DeclineReason.RULE_FAILED) {
+                // Assumption: lichess may spell the option values differently (`tooFast` instead of `toofast`), so they are compared ignoring case.
+                // Without a matching option the generic decline is the safe choice, as setting a value that does not exist would do nothing.
+                const option = reason === DeclineReason.RULE_FAILED ? undefined : Array.from(select.options).find(({ value }) => value.toLowerCase() === reason.toLowerCase());
+                if (!option) {
                   decline.click();
                   return;
                 }
 
-                select.value = reason;
+                select.value = option.value;
                 select.dispatchEvent(new Event('change'));
               })
             ),

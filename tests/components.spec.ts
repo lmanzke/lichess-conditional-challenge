@@ -105,6 +105,74 @@ describe('challenge panel', () => {
   });
 });
 
+describe('preview in the challenge panel', () => {
+  const challengeHtml = (id: string, user: string) =>
+    `<div class="challenge"><a class="user-link" href="/@/${user}"></a><form action="/challenge/${id}/accept"></form><button class="accept"></button><button class="decline"></button></div>`;
+  const remote = (id: string, rating: number) => ({
+    id,
+    challenger: { id, rating },
+    rated: true,
+    variant: { key: 'standard' },
+    timeControl: { type: 'clock' },
+    color: 'random',
+  });
+
+  const mountPanel = (challenges: ReadonlyArray<[string, string, number]>) => {
+    document.body.innerHTML = `<div id="root"><div class="challenges">${challenges.map(([id, user]) => challengeHtml(id, user)).join('')}</div></div>`;
+    const lichess = lichessLayer({ incomingChallenges: Effect.succeed(challenges.map(([id, , rating]) => remote(id, rating))) });
+    const inbox = ChallengeInbox.layerPage(document.getElementById('root') as HTMLElement).pipe(Layer.provideMerge(lichess));
+    const layer = Layer.merge(inbox, ProfileStore.layer(store));
+    const runEffect = <A>(effect: Effect.Effect<A, Error, ActionNeeds>) => Effect.runPromise(effect.pipe(Effect.provide(layer)));
+    return mount(ChallengeApp, { props: { runEffect, store }, global: { plugins: [i18n] } });
+  };
+
+  const clickPreview = async (wrapper: ReturnType<typeof mountPanel>) => {
+    await wrapper
+      .findAll('button')
+      .find(button => button.text() === 'Preview')!
+      .trigger('click');
+    await flushPromises();
+  };
+
+  const silentBelow: RuleGroup = {
+    combinator: 'AND',
+    children: [
+      { field: 'rating', relation: 'greater_or_equal', value: 1000, silent: true },
+      { field: 'rating', relation: 'greater_or_equal', value: 1700, silent: false },
+    ],
+  };
+
+  it('should list what would happen to each challenge without doing any of it', async () => {
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: 'p', profiles: [{ id: 'p', name: 'P', ruleTree: silentBelow }] }));
+    const wrapper = mountPanel([
+      ['a', 'alice', 1650],
+      ['b', 'bob', 1800],
+      ['c', 'carol', 900],
+    ]);
+    const clicked = vi.fn();
+    document.querySelectorAll('.accept, .decline').forEach(button => button.addEventListener('click', clicked));
+    expect(wrapper.find('.preview').exists()).toBe(false);
+
+    await clickPreview(wrapper);
+
+    expect(wrapper.findAll('.preview li').map(li => li.text())).toEqual([
+      '✗ alice (1650) would be declined: Rating greater or equal 1700',
+      '✓ bob (1800) would be accepted',
+      '○ carol (900) would be left alone: Rating greater or equal 1000 (declined silently)',
+    ]);
+    expect(wrapper.find('.preview .summary').text()).toBe('1 match, 1 would be declined, 1 left alone');
+    expect(clicked).not.toHaveBeenCalled();
+  });
+
+  it('should say so when there is nothing to preview', async () => {
+    const wrapper = mountPanel([]);
+
+    await clickPreview(wrapper);
+
+    expect(wrapper.find('.preview').text()).toBe('No challenges to preview');
+  });
+});
+
 describe('options page', () => {
   it('should add a profile, rename it and save everything', async () => {
     const wrapper = mount(OptionsApp, { props: { store }, global: { plugins: [i18n] } });

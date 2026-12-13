@@ -1,29 +1,103 @@
-# Introduction
+# Lichess Tweaked Challenge Accept
 
-This is a chrome extension for lichess.org. It was originally created out of a need by GM Niclas Huschenbeth and is
-inspired by the random challenge chooser by GitProphet/SimonLammer ([Repo](https://github.com/SimonLammer/lichess-accept-random-challenge)).
-However, that one did have not the infrastructure I liked so I decided to rewrite a new extension.
+A browser extension for [lichess.org](https://lichess.org) that answers incoming challenges for you, by rules you set up once: accept the next challenge that fits,
+decline everything that does not, or just look first at what the rules would do.
 
-The extension allows for some more options for incoming challenges to be accepted, specifically filtering by:
+It was originally created out of a need by GM Niclas Huschenbeth and is inspired by the random challenge chooser by GitProphet/SimonLammer
+([Repo](https://github.com/SimonLammer/lichess-accept-random-challenge)). That one did not have the infrastructure I liked, so I wrote a new extension.
 
-- Rating
-- Rated yes / no
-- Variant
-- User ID
-- Number of past encounters
-- Membership in a certain team (which was the original usecase [requested](https://github.com/ornicar/lila/issues/6737) by GM Huschenbeth)
+<p align="center">
+  <img src="docs/screenshots/panel-preview.png" alt="The panel in the lichess challenge menu, after Preview: one challenge would be accepted, three declined, one left alone" width="380">
+</p>
 
-Rules can be created for those fields in the backend that can be combined for arbitrarily complex specs.
-The extension then renders additional buttons in the Challenge popover to a) decline all non-matching challenges or b) accept a random matching challenge.
-Rules can be marked as silent - if they are silent, then challenges that fail the spec because a silent rule are skipped (on both button clicks).
-This is useful if you do not want to accept the challenge, but also it should not be declined (just ignored).
+_The panel that is added to the challenge menu on lichess: pick a profile, accept, decline, or preview what the rules would do. The screenshots show example data._
 
-It is powered by [Vue.js](https://github.com/vuejs/vue), although one could argue that it might be overkill for this particular usage. As I still think it is an awesome
-framework (and the overhead - which is small anyway - is irrelevant for a chrome extension), I used it anyway. The logic for matching challenges is written with
-[Effect](https://effect.website) - this project has become kind of a playground for such things :).
+# Features
 
-It is a Manifest V3 extension built with Vite. The rule editor on the options page is a small Vue component (it used to be jQuery QueryBuilder, which needed
-`unsafe-eval` and is therefore not allowed in Manifest V3).
+- **Rules on 15 properties of a challenge**: who sends it, how strong they are, how long the game takes, which variant and more, see [Fields](#fields).
+- **Rules can be combined** in nested AND / OR groups: _only players who are in team ExampleTeam AND were not met more than 3 times, OR who have a rating between 1200 and 1500_.
+- **Silent rules**: a challenge that fails a silent rule is neither accepted nor declined, but left alone. Useful if you do not want a game, but do not want to turn the player down either.
+- **Profiles**: independent, named sets of rules (say, one for bullet and one for correspondence). Switch the active one in the challenge menu on lichess in one click.
+- **Preview**: see what the rules would do to the challenges you have right now, which rule decided each one, without touching anything.
+- **Declines with a reason**: a declined challenger is told why where lichess allows it (rated only, casual only, standard only, wrong variant, too fast, too slow, wrong time control, no bots, only bots).
+- **A rule editor that helps**: warnings for rules that can never work (an empty selection, a reversed range, ratings outside 100 to 3000, negative counts, unknown fields), a live outline of the rules in words,
+  and a check that a team exists on lichess, with a suggestion if you typed a team's name instead of its id.
+- **Backup and sharing**: export all profiles to a JSON file and import them again.
+- **English and German**, following the language of lichess. Light and dark theme. A click on the toolbar icon opens the options.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/options-dark.png">
+  <img src="docs/screenshots/options-light.png" alt="The options page with the profile Blitz evenings: rules about speed, rating, provisional rating, bots, teams and past encounters" width="760">
+</picture>
+
+_The options page: here a profile that accepts blitz and rapid challenges from players rated 1200 to 1800 who are not provisional, and ignores bots, and who are either in one of two teams or have not been met more than twice._
+
+## Fields
+
+A rule compares one **field** of the challenge (or of the challenger) with a value. Which comparisons are offered depends on the field:
+numbers can be less, less or equal, greater, greater or equal, between or equal; choices can be in or not in; yes/no fields are equal to yes or no; text can be equal, not equal, in or not in
+(several values separated by `;`).
+
+| Field                              | What it looks at                                                                                                    | Needs a request to lichess |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------- | :------------------------: |
+| Team Name                          | The teams of the challenger. Rules compare the team id, which is the lowercase name with hyphens (`lichess-swiss`). |            yes             |
+| User Id                            | The lichess id of the challenger, in lowercase.                                                                     |             no             |
+| Number of past encounters          | How many games you have played against the challenger.                                                              |            yes             |
+| Number of encounters today         | How many of them were today.                                                                                        |            yes             |
+| Rating                             | The challenger's rating in the rating category of the game.                                                         |             no             |
+| Rated                              | Whether the game is rated.                                                                                          |             no             |
+| Provisional rating                 | Whether lichess still marks the challenger's rating as unreliable because they have played few games.               |             no             |
+| Bot                                | Whether the challenger is a bot.                                                                                    |             no             |
+| Title                              | The challenger's title: GM, WGM, IM, WIM, FM, WFM, CM, WCM, NM, WNM, LM or BOT. Players without a title match none. |             no             |
+| Variant                            | Standard, Chess960, Crazyhouse, Antichess, Atomic, Horde, King Of The Hill, Racing Kings or Three Check.            |             no             |
+| Speed                              | Ultrabullet, bullet, blitz, rapid, classical or correspondence.                                                     |             no             |
+| Timecontrol Type                   | Real time, correspondence or unlimited.                                                                             |             no             |
+| Timelimit in seconds               | The starting time of the clock.                                                                                     |             no             |
+| Increment in seconds               | The time added per move.                                                                                            |             no             |
+| Your Assigned Color                | The color you would get: white, black or random.                                                                    |             no             |
+
+# Usage
+
+After installation the extension adds three buttons to the challenge menu on lichess, below the profile selector (which appears once you have more than one profile):
+
+- **Accept matching challenge** accepts a random challenge that matches the rules of the active profile.
+  Challenges that do not match and are looked at on the way are declined, unless the rule that failed is silent.
+- **Decline all unmatching** declines every challenge that does not match (after asking you to confirm, as it cannot be undone). Challenges that failed a silent rule are left alone.
+- **Preview** shows, for each challenge in your inbox, whether it would be accepted, declined or left alone, and the rule that decided it. It does not click anything on lichess.
+
+You set up the rules on the options page: open it with a click on the toolbar icon, or from the extension's details in your browser.
+Add rules and groups, choose a field, a comparison and a value, mark a rule as silent if you want, and press **Save**.
+Profiles are managed in the bar above the rules: create, rename, duplicate, delete, export and import them, and mark one as active with **Use this profile**.
+
+# Installation
+
+Install it from the Chrome Web Store (search for _Lichess Tweaked Challenge Accept_), or build it yourself:
+
+1. Run `bun install` and `bun run build` in the project root (see [Development](#development)).
+2. Open `chrome://extensions`, switch on **Developer mode**, click **Load unpacked** and choose the generated **`dist`** folder.
+   Not the `src` folder: the extension has to be built first, otherwise the browser cannot find its manifest and scripts.
+
+# Way of working & Caveats
+
+The extension works by selecting challenges at random and checking if they match the criteria.
+If one matches, it is accepted. If it does not match, it is declined (if not silent) and the next random challenge is tried.
+Because of that, not **all** challenges that do not match are declined, but only those that are looked at "on the way" to accepting a valid one.
+If you want to get rid of all unmatching challenges, use **Decline all unmatching**.
+
+Some of the fields (team membership and past encounters) need a request to the lichess API, as the information cannot be read from the challenge itself.
+Answers are remembered for a minute, so each challenger is only looked up once, and when lichess asks to slow down (HTTP 429) the request is repeated after a short wait.
+With many challenges that do not fulfill the requirements, a significant number of requests can still be fired at lichess, and a request can fail. The panel then shows what went wrong instead of guessing.
+
+The extension works by clicking the buttons of the challenge menu on lichess and by reading the lichess API. If lichess changes its page, it can stop working until it is updated.
+
+## Privacy
+
+Your profiles are stored in your browser's synced storage (`chrome.storage.sync`), which means they follow your browser account to your other devices.
+The extension only talks to lichess.org (to read your challenges and the teams and games it needs for the rules) and sends nothing anywhere else. It has no analytics.
+
+# Requests
+
+If you have any ideas or requests for other conditions, you can open an issue in this repository.
 
 # Development
 
@@ -38,32 +112,8 @@ bun run test         # vitest
 bun run typecheck && bun run lint
 ```
 
-# Usage
-
-After installation, the usage is straightforward. Similar to the random chooser, it displays an extra button in the challenge
-menu which will select a random challenge that **meets the selected criteria**. There is also another button that can decline all challenges that do not match.
-Silent failures (meaning failures because of silent rules) are skipped.
-
-These criteria can be specified in the extension options by creating an arbitrarily complex tree of conditions linked via AND / OR.
-
-For example, one could say: Only accept challenges from players who
-
-- are in team ExampleTeam AND were not encountered more than 3 times
-
-OR
-
-- have a rating between 1200 and 1500
-
-The operations use logical operators and can be nested, allowing for complex decision trees.
-
-## Profiles
-
-Rules are organised in profiles: independent, named sets of rules (for example one for bullet and one for correspondence).
-Create, rename, duplicate and delete them on the options page and mark one as active with "Use this profile".
-As soon as there is more than one profile, a selector is shown in the challenge menu on lichess so you can switch the active profile quickly.
-Rules saved before profiles existed show up as the profile "Default".
-Profiles can be exported to a JSON file and imported again (for backups or to share them), and the editor warns about rules that cannot work, like an empty selection or a reversed range.
-A click on the toolbar icon opens the options.
+Screenshots for this README are taken from the built extension with example data: `bun run build`, then `bun scripts/screenshots.mjs`
+(it needs [Playwright](https://playwright.dev) and a Chromium, which are not dependencies of the project; the script says how to point it to them).
 
 # Releasing
 
@@ -77,28 +127,11 @@ One-time setup in the repository settings:
 2. Add these secrets to it: `CHROME_EXTENSION_ID`, `CHROME_PUBLISHER_ID`, `CHROME_CLIENT_ID`, `CHROME_CLIENT_SECRET`, `CHROME_REFRESH_TOKEN`.
    How to get the OAuth values is described in [chrome-webstore-upload-keys](https://github.com/fregante/chrome-webstore-upload-keys).
 
-# Way of working & Caveats
-
-The extension works by random selecting any challenge and checking if it matches the criteria.
-
-If yes, the challenge is accepted.
-
-If it does not match, it is declined (if not silent) and the process is repeated with another random challenge.
-
-Some of the conditions (namely team membership and number of encounters) require an API call. That is necessary as the needed information
-cannot be extracted directly from the challenge element. That means that a significant number of api requests might be fired
-to the lichess server if there are many challenges that do not fulfill the requirements. I have not yet encountered an API limit, but
-it might well be the case that a request fails. I have to think more about error recovery strategies or different matching -
-for example prefetching all player names for the valid teams in case that is a condition (and the API limit becomes an issue).
-
-Please also note that because of the way the extension works, not **all** challenges that do not match are declined but only those that
-are encountered "on the way" to accepting a valid challenge.
-If you want to get rid of all unmatching challenges, use the "decline all unmatching" button.
-
-# Requests
-
-If you have any ideas or requests for other conditions, you can open an issue in this repository.
-
 # Donations
 
 If you like this extension, I'd be happy about a [small donation](https://www.paypal.me/lumanzke/5)! :)
+
+# About
+
+It is a Manifest V3 extension powered by [Vue.js](https://github.com/vuejs/vue), built with Vite and Bun. The logic for matching challenges is written with [Effect](https://effect.website),
+and the lichess responses are checked with its schemas. This project has become kind of a playground for such things :).

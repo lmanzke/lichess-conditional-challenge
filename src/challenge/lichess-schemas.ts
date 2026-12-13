@@ -3,7 +3,13 @@ import { Schema } from 'effect';
 // What this extension reads from the lichess API. Only the fields that are used are described, anything else is ignored.
 // A response that does not look like this is an error, instead of undefined values showing up somewhere in the rules later.
 
-export const ChallengerSchema = Schema.Struct({ id: Schema.String, rating: Schema.Number, provisional: Schema.optional(Schema.Boolean) });
+/** `title` is the chess title (GM, IM ...) or BOT. A challenger without one has none (assumption: lichess leaves it out, not verified). */
+export const ChallengerSchema = Schema.Struct({
+  id: Schema.String,
+  rating: Schema.Number,
+  provisional: Schema.optional(Schema.Boolean),
+  title: Schema.optional(Schema.String),
+});
 export type Challenger = typeof ChallengerSchema.Type;
 
 export const VariantSchema = Schema.Struct({ key: Schema.String });
@@ -25,6 +31,8 @@ export const LiChessChallengeSchema = Schema.Struct({
   variant: VariantSchema,
   timeControl: TimeControlSchema,
   color: Schema.String,
+  /** Optional: if lichess names the speed of the challenge it is used, else it is computed from the time control. */
+  speed: Schema.optional(Schema.String),
 });
 export type LiChessChallenge = typeof LiChessChallengeSchema.Type;
 

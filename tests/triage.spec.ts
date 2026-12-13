@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 import { describe, expect, it, vi } from 'vitest';
 import type { Lichess } from '@/challenge/lichess-api';
-import { judge, triageAll, triageUntilMatch } from '@/challenge/triage';
+import { judge, judgeAll, triageAll, triageUntilMatch } from '@/challenge/triage';
 import { DeclineReason, type Challenge, type Spec } from '@/challenge/types';
 import { lichessLayer, makeChallenge } from './helpers';
 
@@ -18,6 +18,31 @@ describe('judge', () => {
     await expect(run(judge(spec, challenge('a', 2200)))).resolves.toEqual({ kind: 'match' });
     await expect(run(judge(spec, challenge('b', 1500)))).resolves.toEqual({ kind: 'declined', reason: DeclineReason.RULE_FAILED });
     await expect(run(judge(spec, challenge('c', 500)))).resolves.toEqual({ kind: 'skipped' });
+  });
+});
+
+describe('judge with a deciding rule', () => {
+  const rule = { field: 'rating', relation: 'greater', value: 1700, silent: false };
+  const failing =
+    (silent: boolean): Spec =>
+    () =>
+      Effect.succeed({ isSatisfied: false, silent, reason: DeclineReason.ONLY_RATED, rule });
+
+  it('should carry the rule that decided a decline or a skip', async () => {
+    await expect(run(judge(failing(false), challenge('a', 1500)))).resolves.toEqual({ kind: 'declined', reason: DeclineReason.ONLY_RATED, rule });
+    await expect(run(judge(failing(true), challenge('a', 1500)))).resolves.toEqual({ kind: 'skipped', rule });
+  });
+});
+
+describe('judgeAll', () => {
+  it('should judge every challenge and keep their order', async () => {
+    const judged = await run(judgeAll(spec, [challenge('low', 1500), challenge('match', 2200), challenge('silent', 500)]));
+
+    expect(judged.map(({ challenge, verdict }) => [challenge.id, verdict.kind])).toEqual([
+      ['low', 'declined'],
+      ['match', 'match'],
+      ['silent', 'skipped'],
+    ]);
   });
 });
 

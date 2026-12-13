@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { acceptMatchingChallenge, declineUnmatchingChallenges, type ActionNeeds } from '@/challenge/actions';
+import { acceptMatchingChallenge, declineUnmatchingChallenges, previewChallenges, type ActionNeeds } from '@/challenge/actions';
 import { ProfileStore } from '@/challenge/profile-store';
 import { newProfile } from '@/challenge/profiles';
 import type { RuleNode } from '@/challenge/types';
@@ -65,5 +65,31 @@ describe('declineUnmatchingChallenges', () => {
     await expect(runWith(declineUnmatchingChallenges, inbox)).resolves.toEqual({ kind: 'declined', count: 1 });
     expect(inbox.declined.map(([id]) => id)).toEqual(['low']);
     expect(inbox.accepted).toEqual([]);
+  });
+});
+
+describe('previewChallenges', () => {
+  it('should say what would happen to each challenge, in the order of the inbox, and deciding rule included', async () => {
+    await withRules(silentBelow);
+    const inbox = fakeInbox([challenge('silent', 500), challenge('match', 2200), challenge('low', 1500)]);
+
+    const judged = await runWith(previewChallenges, inbox);
+
+    expect(judged.map(({ challenge, verdict }) => [challenge.id, verdict.kind])).toEqual([
+      ['silent', 'skipped'],
+      ['match', 'match'],
+      ['low', 'declined'],
+    ]);
+    expect(judged[0].verdict).toMatchObject({ rule: { value: 1000 } });
+    expect(judged[2].verdict).toMatchObject({ rule: { value: 2000 } });
+  });
+
+  it('should neither accept nor decline anything', async () => {
+    const inbox = fakeInbox([challenge('match', 2200), challenge('low', 1500)]);
+
+    await runWith(previewChallenges, inbox);
+
+    expect(inbox.accepted).toEqual([]);
+    expect(inbox.declined).toEqual([]);
   });
 });

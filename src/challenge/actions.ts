@@ -3,7 +3,7 @@ import { ChallengeInbox } from '@/challenge/inbox';
 import type { Lichess } from '@/challenge/lichess-api';
 import { ProfileStore } from '@/challenge/profile-store';
 import { convertRule } from '@/challenge/spec';
-import { triageAll, triageUntilMatch, type Declination } from '@/challenge/triage';
+import { judgeAll, triageAll, triageUntilMatch, type Declination, type Judgement } from '@/challenge/triage';
 
 export class NoMatchingChallenge extends Data.TaggedError('NoMatchingChallenge')<{ readonly message: string }> {
   constructor() {
@@ -51,6 +51,12 @@ export const declineUnmatchingChallenges: Effect.Effect<ActionResult, Error, Act
 
   yield* decline(declined);
   return { kind: 'declined', count: declined.length };
+});
+
+/** What the rules would do with each challenge in the inbox, in its order. Strictly read-only: nothing is accepted or declined, so the inbox is only read. */
+export const previewChallenges: Effect.Effect<ReadonlyArray<Judgement>, Error, ActionNeeds> = Effect.gen(function* () {
+  const { spec, challenges } = yield* loadSpecAndChallenges;
+  return yield* judgeAll(spec, challenges);
 });
 
 export const logInfo = Effect.gen(function* () {

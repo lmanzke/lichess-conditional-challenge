@@ -8,7 +8,7 @@ const notInRule: Rule = { field: 'user-id', relation: 'not_in', value: 'user-1;u
 describe('not in spec', () => {
   it('should return false for not in with blacklisted user', async () => {
     const challenge = makeChallenge({ challenger: { rating: 1600, id: 'user-1' } });
-    await expect(runSpec(convertRule(notInRule), challenge)).resolves.toEqual({ isSatisfied: false, reason: DeclineReason.RULE_FAILED, silent: false });
+    await expect(runSpec(convertRule(notInRule), challenge)).resolves.toMatchObject({ isSatisfied: false, reason: DeclineReason.RULE_FAILED, silent: false });
   });
 
   it('should return true for not in with not blacklisted user', async () => {
