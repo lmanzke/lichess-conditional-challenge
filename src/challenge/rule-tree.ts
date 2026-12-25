@@ -54,6 +54,13 @@ export const describeRule = (node: RuleNode, t: Translate, depth = 0): string =>
   return [head, ...node.children.map(child => describeRule(child, t, depth + 1))].join('\n');
 };
 
+/** The outline of what a profile asks for, one rule per line. That all of them have to hold goes without saying, so only an OR has a heading. */
+export const describeRules = (tree: RuleNode, t: Translate): string => {
+  if (isRuleGroup(tree) && tree.combinator === 'OR') return describeRule(tree, t);
+  const rules = isRuleGroup(tree) ? tree.children : [tree];
+  return rules.map(rule => describeRule(rule, t).replace(/^• /, '')).join('\n');
+};
+
 /** Everything that can be wrong with a node of a rule tree. Each has a message `issues.<issue>`. */
 export const ruleIssues = ['emptyGroup', ...valueIssues] as const;
 export type RuleIssue = (typeof ruleIssues)[number];
