@@ -7,7 +7,7 @@ It was originally created out of a need by GM Niclas Huschenbeth and is inspired
 ([Repo](https://github.com/SimonLammer/lichess-accept-random-challenge)). That one did not have the infrastructure I liked, so I wrote a new extension.
 
 <p align="center">
-  <img src="docs/screenshots/panel-preview.png" alt="The panel in the lichess challenge menu, after Preview: one challenge would be accepted, three declined, one left alone" width="380">
+  <img src="docs/screenshots/panel-preview.png" alt="The panel in the lichess challenge menu, with the preview open: one challenge would be accepted, three declined, one left alone" width="300">
 </p>
 
 _The panel that is added to the challenge menu on lichess: pick a profile, accept, decline, or preview what the rules would do. The screenshots show example data._
@@ -58,11 +58,11 @@ numbers can be less, less or equal, greater, greater or equal, between or equal;
 
 # Usage
 
-After installation the extension adds three buttons to the challenge menu on lichess, below the profile selector (which appears once you have more than one profile):
+After installation the extension adds a panel to the challenge menu on lichess, in the colors of your lichess theme. At its top you choose the profile, with the rules of each one listed (this appears once you have more than one profile). Below it are:
 
-- **Accept matching challenge** accepts a random challenge that matches the rules of the active profile.
+- **Accept match** accepts a random challenge that matches the rules of the active profile.
   Challenges that do not match and are looked at on the way are declined, unless the rule that failed is silent.
-- **Decline all unmatching** declines every challenge that does not match (after asking you to confirm, as it cannot be undone). Challenges that failed a silent rule are left alone.
+- **Decline others** declines every challenge that does not match (after asking you to confirm, as it cannot be undone). Challenges that failed a silent rule are left alone.
 - **Preview** shows, for each challenge in your inbox, whether it would be accepted, declined or left alone, and the rule that decided it. It does not click anything on lichess.
 
 You set up the rules on the options page: open it with a click on the toolbar icon, or from the extension's details in your browser.
@@ -82,7 +82,7 @@ Install it from the Chrome Web Store (search for _Lichess Tweaked Challenge Acce
 The extension works by selecting challenges at random and checking if they match the criteria.
 If one matches, it is accepted. If it does not match, it is declined (if not silent) and the next random challenge is tried.
 Because of that, not **all** challenges that do not match are declined, but only those that are looked at "on the way" to accepting a valid one.
-If you want to get rid of all unmatching challenges, use **Decline all unmatching**.
+If you want to get rid of all unmatching challenges, use **Decline others**.
 
 Some of the fields (team membership and past encounters) need a request to the lichess API, as the information cannot be read from the challenge itself.
 Answers are remembered for a minute, so each challenger is only looked up once, and when lichess asks to slow down (HTTP 429) the request is repeated after a short wait.

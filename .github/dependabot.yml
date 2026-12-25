@@ -1,13 +1,19 @@
 version: 2
 updates:
+  # Dependabot only does version updates for bun, not security updates.
+  # The weekly check is therefore also how fixes for direct dependencies arrive.
   - package-ecosystem: bun
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint and vue-tsc do not work with TypeScript 7 yet, remove this once both do.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
