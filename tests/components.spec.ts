@@ -45,18 +45,27 @@ describe('challenge panel', () => {
   it('should hide the profile selector with a single profile', async () => {
     const wrapper = mountPanel();
     await flushPromises();
-    expect(wrapper.find('select').exists()).toBe(false);
+    expect(wrapper.find('.profile').exists()).toBe(false);
   });
 
-  it('should switch the active profile with the selector', async () => {
+  it('should show the profiles with their rules and switch the active one', async () => {
     const [a, b] = [newProfile('Strong', rating('greater', 2000)), newProfile('Everyone')];
     await Effect.runPromise(ProfileStore.make(storage).save({ activeId: a.id, profiles: [a, b] }));
     const wrapper = mountPanel();
     await flushPromises();
 
-    expect(wrapper.findAll('option').map(o => o.text())).toEqual(['Strong', 'Everyone']);
-    await wrapper.find('select').setValue(b.id);
+    expect(wrapper.find('.profile .name').text()).toBe('Strong');
+    expect(wrapper.find('.profiles').exists()).toBe(false);
+    await wrapper.find('.profile').trigger('click');
+    expect(wrapper.findAll('.profiles .name').map(name => name.text())).toEqual(['Strong', 'Everyone']);
+    expect(wrapper.findAll('.profiles .rules').map(rules => rules.text())).toEqual(['Rating greater 2000', 'Rating greater 100']);
+    expect(wrapper.findAll('.profiles button').map(button => button.attributes('aria-current'))).toEqual(['true', undefined]);
+
+    await wrapper.findAll('.profiles button')[1].trigger('click');
     await flushPromises();
+
+    expect(wrapper.find('.profiles').exists()).toBe(false);
+    expect(wrapper.find('.profile .name').text()).toBe('Everyone');
 
     expect((await Effect.runPromise(ProfileStore.make(storage).load)).activeId).toBe(b.id);
   });
@@ -66,7 +75,7 @@ describe('challenge panel', () => {
     const wrapper = mountPanel();
     document.querySelector('.accept')?.addEventListener('click', accepted);
 
-    await wrapper.findAll('button')[0].trigger('click');
+    await wrapper.find('.accept-matching').trigger('click');
     await flushPromises();
 
     expect(accepted).toHaveBeenCalledTimes(1);
@@ -78,7 +87,7 @@ describe('challenge panel', () => {
     await Effect.runPromise(ProfileStore.make(storage).save({ activeId: a.id, profiles: [a] }));
     const wrapper = mountPanel();
 
-    await wrapper.findAll('button')[0].trigger('click');
+    await wrapper.find('.accept-matching').trigger('click');
     await flushPromises();
 
     expect(wrapper.find('.status').text()).toBe('No matching challenge');
@@ -91,15 +100,19 @@ describe('challenge panel', () => {
     const declined = vi.fn();
     const wrapper = mountPanel();
     document.querySelector('.decline')?.addEventListener('click', declined);
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
 
-    await wrapper.findAll('button')[1].trigger('click');
+    await wrapper.find('.decline-unmatching').trigger('click');
     await flushPromises();
+    expect(wrapper.find('.confirm').text()).toContain('This cannot be undone.');
+    await wrapper.find('.confirm .keep').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.confirm').exists()).toBe(false);
     expect(declined).not.toHaveBeenCalled();
 
-    confirm.mockReturnValue(true);
-    await wrapper.findAll('button')[1].trigger('click');
+    await wrapper.find('.decline-unmatching').trigger('click');
+    await wrapper.find('.confirm .danger').trigger('click');
     await flushPromises();
+    expect(wrapper.find('.confirm').exists()).toBe(false);
     expect(declined).toHaveBeenCalledTimes(1);
     expect(wrapper.find('.status').text()).toBe('Declined 1 challenge');
   });
@@ -127,10 +140,7 @@ describe('preview in the challenge panel', () => {
   };
 
   const clickPreview = async (wrapper: ReturnType<typeof mountPanel>) => {
-    await wrapper
-      .findAll('button')
-      .find(button => button.text() === 'Preview')!
-      .trigger('click');
+    await wrapper.find('.toggle-preview').trigger('click');
     await flushPromises();
   };
 
@@ -155,13 +165,35 @@ describe('preview in the challenge panel', () => {
 
     await clickPreview(wrapper);
 
-    expect(wrapper.findAll('.preview li').map(li => li.text())).toEqual([
-      '✗ alice (1650) would be declined: Rating greater or equal 1700',
-      '✓ bob (1800) would be accepted',
-      '○ carol (900) would be left alone: Rating greater or equal 1000 (declined silently)',
+    expect(wrapper.findAll('.preview li').map(li => ['.name', '.verdict', '.rules'].map(part => (li.find(part).exists() ? li.find(part).text() : '')))).toEqual([
+      ['alice', 'Decline', 'Rating greater or equal 1700'],
+      ['bob', 'Accept', ''],
+      ['carol', 'Leave alone', 'Rating greater or equal 1000'],
     ]);
-    expect(wrapper.find('.preview .summary').text()).toBe('1 match, 1 would be declined, 1 left alone');
+    expect(wrapper.find('.toggle-preview').text()).toBe('1 accept, 1 decline, 1 leave alone');
     expect(clicked).not.toHaveBeenCalled();
+
+    await clickPreview(wrapper);
+    expect(wrapper.find('.preview').exists()).toBe(false);
+    expect(wrapper.find('.toggle-preview').text()).toBe('Preview');
+  });
+
+  it('should drop the preview and the question about declining when the profile is switched', async () => {
+    const [a, b] = [newProfile('Strong', rating('greater', 2000)), newProfile('Everyone')];
+    await Effect.runPromise(ProfileStore.make(storage).save({ activeId: a.id, profiles: [a, b] }));
+    const wrapper = mountPanel([['a', 'alice', 1650]]);
+    await flushPromises();
+    await clickPreview(wrapper);
+    await wrapper.find('.decline-unmatching').trigger('click');
+    expect(wrapper.find('.preview').exists()).toBe(true);
+    expect(wrapper.find('.confirm').exists()).toBe(true);
+
+    await wrapper.find('.profile').trigger('click');
+    await wrapper.findAll('.profiles button')[1].trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('.preview').exists()).toBe(false);
+    expect(wrapper.find('.confirm').exists()).toBe(false);
   });
 
   it('should say so when there is nothing to preview', async () => {
@@ -169,7 +201,7 @@ describe('preview in the challenge panel', () => {
 
     await clickPreview(wrapper);
 
-    expect(wrapper.find('.preview').text()).toBe('No challenges to preview');
+    expect(wrapper.find('.toggle-preview').text()).toBe('No challenges to preview');
   });
 });
 

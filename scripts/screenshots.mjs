@@ -77,7 +77,7 @@ const challengeHtml = c => `
 
 const lichessPage = `<!doctype html><html lang="en"><body style="margin:0;background:#161512;font:14px system-ui">
   <button id="challenge-toggle" style="display:none"></button>
-  <div id="challenge-app" class="rendered" style="width:380px;margin:24px;background:#fff">
+  <div id="challenge-app" class="rendered" style="width:300px;margin:24px;background:#fff">
     <div class="challenges" style="display:none">${challenges.map(challengeHtml).join('')}</div>
   </div></body></html>`;
 
@@ -152,7 +152,7 @@ for (const scheme of ['light', 'dark']) {
   await page.addStyleTag({ path: dist + 'challenge/challenge.css' });
   await page.addScriptTag({ path: dist + 'challenge/challenge.js' });
   await page.waitForSelector('.extender');
-  await page.click('.extender button:text-is("Preview")');
+  await page.click('.extender .toggle-preview');
   await page.waitForSelector('.preview li');
   await page.waitForFunction(() => document.querySelectorAll('.preview li').length === 5);
   await page.mouse.move(0, 0);
